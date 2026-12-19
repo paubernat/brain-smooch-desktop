@@ -46,3 +46,11 @@ def mock_net() -> Iterator[respx.MockRouter]:
     with respx.mock(assert_all_called=False) as router:
         router.route(host="testserver").pass_through()
         yield router
+
+
+@pytest.fixture(autouse=True)
+def no_safe_search_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never resolve DuckDuckGo's SafeSearch host for real."""
+    monkeypatch.setattr(
+        "app.safe_search.resolve", lambda host: (("52.142.126.100",), ())
+    )

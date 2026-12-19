@@ -209,7 +209,7 @@ def test_password_change_rotates_sessions(client: TestClient) -> None:
 
 
 def test_web_filter_preserves_manual_rules_and_uses_the_lock(client: TestClient) -> None:
-    from app.web_filter import DOMAINS
+    from app.web_filter import DOMAINS, SEARCH_ENGINES
 
     path = "/settings/web-filter"
     setup_lock(client, delay=1)
@@ -245,9 +245,16 @@ def test_web_filter_preserves_manual_rules_and_uses_the_lock(client: TestClient)
     assert len(set(DOMAINS)) == len(DOMAINS) >= 32865
     assert "pimpbunny.com" in DOMAINS[:900]
     assert not set(DOMAINS).intersection({"google.com", "duckduckgo.com", "reddit.com"})
-    assert len(effective) == len(set(manual).union(DOMAINS))
-    assert set(effective) == set(manual).union(DOMAINS)
+    everything = set(manual).union(SEARCH_ENGINES, DOMAINS)
+    assert len(effective) == len(everything) and set(effective) == everything
     assert effective[:len(manual)] == manual
+    # Only Google and DuckDuckGo search, with SafeSearch locked.
+    assert "bing.com" in chromium and "*://*.bing.com/*" in firefox
+    assert desired.safe_search
+    overrides = dict((host, address) for address, host in desired.host_overrides
+                     if "." in address)
+    assert overrides["www.google.com"] == overrides["google.es"] == "216.239.38.120"
+    assert overrides["duckduckgo.com"] == "52.142.126.100"
     assert client.put(path, json={"enabled": False}).status_code == 401
     session = client.post("/lock/login", json={"password": PASSWORD}).json()["session"]
     headers = {CSRF_HEADER: session["csrf"]}
@@ -258,6 +265,8 @@ def test_web_filter_preserves_manual_rules_and_uses_the_lock(client: TestClient)
     assert apply_due(state) == 1
     assert state.enforce.desired().blocked_sites == manual
     assert not state.enforce.desired().subreddits
+    assert not state.enforce.desired().host_overrides
+    assert not state.enforce.desired().safe_search
     assert policy_content(client) == before
 
 

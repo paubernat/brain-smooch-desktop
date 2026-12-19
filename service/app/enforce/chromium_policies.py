@@ -37,12 +37,23 @@ CHROME = ChromiumBrowser("Chrome", r"SOFTWARE\Policies\Google\Chrome", "Incognit
 BROWSERS = (EDGE, CHROME)
 
 
-def policy_values(browser: ChromiumBrowser) -> dict[str, RegValue]:
-    return {
+SAFE_SEARCH_POLICY = "ForceGoogleSafeSearch"  # web filter only; hosts locks it too
+
+
+def policy_values(browser: ChromiumBrowser, safe_search: bool = False) -> dict[str, RegValue]:
+    values: dict[str, RegValue] = {
         browser.private_mode_policy: 1,  # 1 = disabled
         "DnsOverHttpsMode": "off",
         "BrowserGuestModeEnabled": 0,
     }
+    if safe_search:
+        values[SAFE_SEARCH_POLICY] = 1
+    return values
+
+
+def managed_names(browser: ChromiumBrowser) -> tuple[str, ...]:
+    """Every value this layer may own, so a dropped one is noticed and removed."""
+    return (*policy_values(browser), SAFE_SEARCH_POLICY)
 
 
 def blocklist(sites: tuple[str, ...]) -> list[str]:
@@ -89,9 +100,11 @@ class ChromiumPoliciesLayer:
             if values is None and listed is None:
                 absent.append(browser.name)
                 continue
-            wanted = policy_values(browser)
-            ours = {name: (values or {}).get(name) for name in wanted}
-            if digest(ours) != digest(wanted) or digest(listed or {}) != digest(
+            names = managed_names(browser)
+            wanted = policy_values(browser, desired.safe_search)
+            ours = {name: (values or {}).get(name) for name in names}
+            expected = {name: wanted.get(name) for name in names}
+            if digest(ours) != digest(expected) or digest(listed or {}) != digest(
                 browser_rules(desired)
             ):
                 drift.append(browser.name)
@@ -107,9 +120,11 @@ class ChromiumPoliciesLayer:
         wanted_list = browser_rules(desired)
         for browser in self._browsers:
             values = self._backend.read_reg_values(browser.key) or {}
-            wanted = policy_values(browser)
+            wanted = policy_values(browser, desired.safe_search)
             if any(values.get(name) != value for name, value in wanted.items()):
                 self._backend.set_reg_values(browser.key, wanted)
+            if SAFE_SEARCH_POLICY not in wanted and SAFE_SEARCH_POLICY in values:
+                self._backend.delete_reg_value(browser.key, SAFE_SEARCH_POLICY)
             listed = self._backend.read_reg_values(browser.blocklist_key)
             if listed != wanted_list:
                 # Rewrite the whole subkey: stale numbered entries must not survive.
@@ -123,7 +138,7 @@ class ChromiumPoliciesLayer:
             values = self._backend.read_reg_values(browser.key)
             if values is None:
                 continue
-            for name in policy_values(browser):
+            for name in managed_names(browser):
                 if name in values:
                     self._backend.delete_reg_value(browser.key, name)
             remaining = self._backend.read_reg_values(browser.key)

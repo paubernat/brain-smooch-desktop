@@ -76,3 +76,25 @@ COMMUNITY_WORDS = (
 )
 
 DOMAINS = Path(__file__).with_name("web_filter_domains.txt").read_text(encoding="ascii").splitlines()
+
+# Searches only go through Google and DuckDuckGo, whose SafeSearch is locked (see
+# `safe_search`). Everything else is blocked, plus the front ends that skip the lock.
+# Same list as the Android app.
+SEARCH_ENGINES = (
+    "bing.com", "search.yahoo.com", "search.yahoo.co.jp", "yandex.com", "yandex.ru",
+    "yandex.net", "yandex.by", "yandex.kz", "yandex.ua", "yandex.eu", "yandex.com.tr", "ya.ru",
+    "ecosia.org", "startpage.com", "startpage.nl", "search.brave.com", "qwant.com",
+    "baidu.com", "sogou.com", "so.com", "search.naver.com", "search.seznam.cz",
+    "obrazky.seznam.cz", "kagi.com", "mojeek.com", "swisscows.com", "ask.com",
+    "search.aol.com", "dogpile.com", "webcrawler.com", "metacrawler.com", "info.com",
+    "search.lycos.com", "excite.com", "yep.com", "presearch.com", "you.com", "metager.org",
+    "metager.de", "gibiru.com", "ekoru.org", "lilo.org", "leta.mullvad.net", "4get.ca",
+    "searx.be", "petalsearch.com", "oscobo.com", "givewater.com", "search.marginalia.nu",
+    "ipv4.google.com", "ipv6.google.com", "encrypted.google.com",
+    "html.duckduckgo.com", "lite.duckduckgo.com",
+)
+
+# Every Google search domain (google.com/supported_domains, 2026-12-19), bare and www.
+GOOGLE_SEARCH_DOMAINS = tuple(
+    Path(__file__).with_name("google_search_domains.txt").read_text(encoding="ascii").split()
+)

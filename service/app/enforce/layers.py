@@ -42,6 +42,10 @@ class DesiredState:
     subreddits: tuple[str, ...] = ()
     manual_count: int = 0
     community_words: tuple[str, ...] = ()  # block any community whose name has one
+    # Web filter: (address, host) `hosts` entries that lock SafeSearch, and the matching
+    # browser policy (ForceGoogleSafeSearch).
+    host_overrides: tuple[tuple[str, str], ...] = ()
+    safe_search: bool = False
 
 
 @dataclass(frozen=True)
