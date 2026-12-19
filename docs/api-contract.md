@@ -126,6 +126,14 @@ Día local del sistema (Europe/Madrid en el PC del usuario); a medianoche empiez
 ```
 `video.state` ∈ `ok | grace | exhausted | resume_tomorrow`; `video` es `null` sin `video_id`. Consultar no guarda posiciones; solo el latido.
 
+### Feed: `POST /feed/verdicts`
+
+`{"items": [{"video_id", "title", "channel", "duration_s", "is_short", "is_live"}]}` (1–40) → `{"results": [{"video_id", "action": "allow|limit|block|null", "label", "source": "rule|verdict|feed_cache|judge"}]}`. Por vídeo: ficha guardada (reglas completas o veredicto en directo en caché), si no listas de canales / «No a directos», si no pre-veredicto en caché (`feed_verdicts`, invalidado al cambiar la política o `FEED_INPUT_VERSION`), y si no `videos.list` de la API oficial (una llamada por lote, 1 unidad; tope propio de 8.000 unidades/día en `settings.youtube_quota`): vuelve a mirar las listas con el nombre oficial del canal y, si no deciden, el juez en directo con título, descripción, etiquetas, categoría, duración, canal (L2 en caché; los que faltan se encolan) y la miniatura de `i.ytimg.com` (se borra tras juzgar). Sin subtítulos. ≤ 8 llamadas al juez a la vez por petición. Un NO del juez con confianza < 0,8 se devuelve como LIMITADO; el resto, mismo umbral que el gate. `action: null` = sin pre-veredicto (la extensión no pinta esa miniatura). Es orientativo: al abrir el vídeo decide el gate con la ficha completa. La extensión (`src/feed/`) manda lotes de 6 en paralelo, desenfoca un poco cada miniatura mientras espera, pone la etiqueta NO / LIMITADO / ILIMITADO delante del título y tapa la miniatura de los NO; los selectores de YouTube están todos en `src/feed/scan.ts`.
+
+### Contador de bloqueados: `POST /stats/blocked/{video_id}`, `GET /stats/blocked`
+
+El gate avisa al bloquear un vídeo: `{"reason": "verdict" | "shorts_feed", "duration_s": 754 | null}`. Cada vídeo cuenta una vez (reabrirlo solo sube `times`); la duración sale de la ficha y, si no hay, del reproductor. `GET` → `{"videos", "total_s", "unknown_duration", "by_reason", "since"}`. Al arrancar con la tabla vacía se rellena con los vídeos con veredicto `NO` desde que se creó el candado (lanzamiento).
+
 ### `GET /settings/ui`, `PUT /settings/ui`
 `{"language": "es" | "en" | "ca" | null}`: idioma elegido en la web local; el background de la extensión lo copia cada minuto para el panel y las pantallas de bloqueo.
 
@@ -136,7 +144,7 @@ Contraseña del custodio: solo el hash **argon2id** (`argon2-cffi`) en `settings
 - `GET /lock/status` → `{"password_set": true, "custodian": "Ana", "created_at": "...", "relax_delay_hours": 0, "session": {"expires_at": 1764000000.0, "csrf": "..."} | null, "retry_after_s": 0}`.
 - `POST /lock/setup` `{"custodian", "password", "password_confirm", "relax_delay_hours": 0}`: solo si aún no hay contraseña (`409` si ya existe); `422` si no coinciden o tiene < 8 caracteres. Abre sesión.
 - `POST /lock/login` `{"password"}` → abre sesión: cookie `bs_admin` `HttpOnly; SameSite=Strict; Max-Age=600` (10 min) y `session.csrf` en el JSON. `401` contraseña incorrecta, `429` (+ `Retry-After`) tras 3 fallos seguidos: espera de 2 s que se dobla en cada fallo (tope 15 min; persiste entre reinicios).
-- `POST /lock/logout`; `POST /lock/password` `{"password", "password_confirm"}` (siempre con sesión + CSRF; cierra las demás sesiones).
+- `POST /lock/logout`; `POST /lock/password` `{"current_password", "password", "password_confirm", "custodian"?}` (sesión + CSRF **y** la contraseña actual, `401` si no es; `custodian` cambia quién la guarda, si se omite se mantiene; cierra las demás sesiones).
 - `PUT /lock/settings` `{"relax_delay_hours": 0..168}`: espera opcional para relajar (desactivada por defecto). Acortarla es relajar.
 - `GET /lock/requests` (aplica las vencidas y devuelve las 20 últimas) y `POST /lock/requests/{id}/cancel` (sin contraseña: cancelar endurece).
 

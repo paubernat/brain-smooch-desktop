@@ -39,6 +39,8 @@ class DesiredState:
 
     blocked_sites: tuple[str, ...] = ()
     xpi_url: str | None = None  # None: no signed XPI installed -> Firefox blocks YouTube
+    subreddits: tuple[str, ...] = ()
+    manual_count: int = 0
 
 
 @dataclass(frozen=True)

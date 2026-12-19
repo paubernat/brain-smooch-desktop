@@ -216,3 +216,21 @@ export interface FeedbackSummary {
   hint_threshold: number;
   items: FeedbackItem[];
 }
+
+/** POST /feed/verdicts: one thumbnail of the feed (title and channel as shown). */
+export interface FeedItem {
+  video_id: string;
+  title: string;
+  channel: string | null;
+  duration_s: number | null;
+  is_short: boolean;
+  is_live: boolean;
+}
+
+export interface FeedResult {
+  video_id: string;
+  /** null: no pre-verdict (the thumbnail is left as is). */
+  action: 'allow' | 'limit' | 'block' | null;
+  label: Label | null;
+  source: 'rule' | 'verdict' | 'feed_cache' | 'judge' | null;
+}

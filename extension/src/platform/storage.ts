@@ -20,7 +20,15 @@ function webStorage(): Storage | null {
   }
 }
 
+/** Demo mode of the local web: everything lives in memory and nothing touches localStorage. */
+let memory: Map<string, unknown> | null = null;
+
+export function useMemoryStorage(): void {
+  memory = new Map();
+}
+
 export async function storageGet(key: string): Promise<unknown> {
+  if (memory) return memory.get(key);
   if (isExtensionContext()) {
     try {
       return (await browser.storage.local.get(key))[key];
@@ -38,6 +46,13 @@ export async function storageGet(key: string): Promise<unknown> {
 }
 
 export async function storageSet(items: Record<string, unknown>): Promise<void> {
+  if (memory) {
+    for (const [key, value] of Object.entries(items)) {
+      if (value === null || value === undefined) memory.delete(key);
+      else memory.set(key, structuredClone(value));
+    }
+    return;
+  }
   if (isExtensionContext()) {
     await browser.storage.local.set(items).catch(() => undefined);
     return;

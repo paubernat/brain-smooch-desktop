@@ -21,6 +21,7 @@ from app.policy_store import PolicyConflictError
 from app.quota.rules import QuotaSettings
 from app.settings_store import save_model
 from app.state import AppState
+from app.web_filter import WEB_FILTER_KEY, WebFilter
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,9 @@ def _apply(ctx: AppState, kind: RequestKind, payload: dict[str, Any], base: int 
             save_live_settings(ctx.database, LiveSettings.model_validate(payload))
         case "enforcement":
             save_model(ctx.database, ENFORCEMENT_KEY, EnforcementSettings.model_validate(payload))
+        case "web_filter":
+            save_model(ctx.database, WEB_FILTER_KEY, WebFilter.model_validate(payload))
+            ctx.enforce.notify_policy_changed()
         case "quota":
             ctx.quota.save_settings(QuotaSettings.model_validate(payload))
         case "lock":

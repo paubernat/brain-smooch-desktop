@@ -629,3 +629,10 @@ table.errors a:hover, .pending-list a:hover { color: var(--green); }
 .layer-event { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .layer-event.kind-tamper, .layer-event.kind-error { border-left-color: var(--red); }
 .layer-event.kind-browser_closed { border-left-color: var(--orange); }
+
+/* Blocked-hours counter (dashboard). */
+.blocked-total { margin: 6px 0 2px; font: 700 44px/1 var(--display); font-stretch: condensed; color: var(--green, var(--c)); }
+.blocked-eq { margin: 14px 0 6px; font-style: italic; }
+.blocked-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.blocked-list li { display: grid; grid-template-columns: minmax(7ch, max-content) 1fr; gap: 10px; align-items: baseline; }
+.blocked-n { color: var(--orange, var(--c)); font-variant-numeric: tabular-nums; text-align: right; }

@@ -1,0 +1,63 @@
+"""Optional local filter for the Windows protection layers.
+
+The manual policy remains independent, including overlapping domains.
+Includes the Android baseline and the ranked or leak-related portion of its
+expanded list. Sources: ShadowWhisperer/BlockLists (Adult), Block List Project
+(porn-nl), OISD NSFW for cross-checking and Tranco for priority, 2026-12-19.
+Manual sites come first so the browser policy caps cannot displace them.
+The hosts layer receives the entire desktop set.
+"""
+
+from pathlib import Path
+
+from pydantic import BaseModel
+
+
+WEB_FILTER_KEY = "web_filter"
+
+
+class WebFilter(BaseModel):
+    enabled: bool = False
+
+
+# High-priority adult communities selected from cygnusx-1-org/subreddit-lists.
+# Firefox paths are case sensitive. Include canonical and lowercase names.
+COMMUNITIES = """
+nsfw gonewild RealGirls porn rule34 hentai
+NSFW_GIF gonewildstories Amateur MILFs pussy ass
+boobs Blowjobs porn_gifs nsfwcelebs nsfwcosplay NSFW411
+nsfwhardcore Nudes OnlyfansgirlS OnlyFans101 deepthroat BustyPetite
+tits holdthemoan facedownassup gifsgonewild GirlsFinishingTheJob StraightGirlsPlaying
+Lesbian_gifs lesbians anal anal_gifs WatchItForThePlot nsfw_gifs
+cumsluts cumfetish Nsfw_Amateurs PornStars bdsm nsfwasmr
+NSFW_Japan jav gonewild30plus GoneWildPlus GaybrosGoneWild gayporn
+ladybonersgw dykesgonewild gonewildaudio DirtyConfession lewdgames AmateurPorn
+NSFWart nsfwoutfits amateur_milfs NSFWgaming ecchi naughtychicks
+GoneWildTube Sexsells nsfwgif realmoms NSFWCostumes HENTAI_GIF
+HentaiGifs NSFWskyrim gaymersgonewild NSFW_HTML5 sex_comics pornID
+Rule_34 CartoonPorn GoneWildSmiles NSFW_Plowcam LatinasGW MexicanPorn
+Publicsex Lewd hentaif HentaiM NSFW_21 nsfw_bw
+nudespv HentaiAl NSFW_DIY nsfw_fav NSFW_PRN Nudes_UK
+NudeSelf Hentai_Tv Hentai_VR hentaibro HentaiCBS hentaicnc
+hentaifix Hentaimas hentaimov HentaiPRN nsfw_ai_x nsfw_gays
+NSFW_GIF_ NSFW_love nsfw_meme NSFW_Sims NSFW_Utah rule34_AI
+Rule34FMK rule34gay Rule34LoL rule34tpp Gonewild18 GoneWildCD
+gonewilddk GonewildEU GonewildVT Hentai_DPs Hentai_Elf hentai_irl
+HentaiAnal hentaibush HentaiGang hentaiGFTJ HentaiHall nsfw__sexy
+Nsfw_ai_hp NSFW_China nsfw_dndrp NSFW_GMing NSFW_OcArt NSFW_Poses
+nudeshoots NudeSports NudessNSFW OnlyFansSE PornstarBJ rule34bdsm
+Rule34Fans rule34feet GoneWild_BC gonewild_uk Hentai_Bang Hentai_BNWO
+HENTAI_BRBR Hentai_Goth hentai_hell hentai_ptbr Hentai_Ward HentaiAIArt
+HentaiAlley HentaiAnaru HentaiBeast HentaiCages HentaiFangs HentaiFilth
+hentaigamer hentaigoons HentaiMini2 HentaiOween HentaiPixxx hentaiposts
+hentaipower hentairoshi HentaiRuins HentaiVerse NSFW_Crafts Nsfw_Dnd_RP
+nsfw_durban nsfw_pajama NSFW_Polska nsfw_sandra nsfw_waifus nudesfortal
+onlyfansalt pornstarHUB pornstars05 rule34aiart Rule34AIGen rule34shuvi
+Rule34Sluts gonewild18pl gonewildbath gonewildcebu GonewildCOMO GoneWildDACH
+GoneWildFTMs GoneWildGapo GonewildGBUK Gonewildpale gonewildwild hentai_birth
+Hentai_Dream hentai_only_ Hentai_Venus hentaidreams HentaiedPro_ HentaiFandom
+hentaifemdom HentaiFilter
+""".split()
+SUBREDDITS = tuple(dict.fromkeys(name for sub in COMMUNITIES for name in (sub, sub.lower())))
+
+DOMAINS = Path(__file__).with_name("web_filter_domains.txt").read_text(encoding="ascii").splitlines()

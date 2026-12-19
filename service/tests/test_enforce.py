@@ -207,6 +207,12 @@ def test_firefox_layer_remove_without_backup_deletes(fake: FakeBackend) -> None:
 
 def test_chromium_blocklist_includes_youtube_and_sites() -> None:
     assert blocklist(("reddit.com", "youtube.com"))[:2] == ["youtube.com", "youtu.be"]
+    many = ("example.org", *(f"site{i}.example" for i in range(1100)))
+    assert len(blocklist(many)) == 1000
+    assert "example.org" in blocklist(many)
+    firefox = policies_document(DesiredState(blocked_sites=many))["policies"]["WebsiteFilter"]
+    assert len(firefox["Block"]) == 1000
+    assert "*://*.example.org/*" in firefox["Block"]
     values = blocklist_values(("reddit.com",))
     assert values["1"] == "youtube.com"
     assert "reddit.com" in values.values()

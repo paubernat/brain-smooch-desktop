@@ -81,3 +81,15 @@ declare namespace browser.permissions {
   function contains(permissions: Permissions): Promise<boolean>;
   function request(permissions: Permissions): Promise<boolean>;
 }
+
+/** Images bundled by esbuild as data: URLs (build.mjs `loader`). */
+declare module '*.webp' {
+  const dataUrl: string;
+  export default dataUrl;
+}
+
+/** Fonts bundled by esbuild as bytes (build.mjs `loader`), loaded with FontFace. */
+declare module '*.woff2' {
+  const bytes: Uint8Array;
+  export default bytes;
+}

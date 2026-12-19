@@ -29,7 +29,7 @@ export function errorNotice(error: string, status: number | null, context = t('s
       'warn',
       h('strong', { text: t('lock.needed.title') }),
       h('p', { text: t('lock.needed.text') }),
-      h('a', { className: 'btn primary', text: t('lock.needed.cta'), attrs: { href: hrefFor('lock') } }),
+      h('a', { className: 'btn primary', text: t('lock.needed.cta'), attrs: { href: hrefFor('settings') } }),
     );
   }
   if (status === 202) {

@@ -46,15 +46,20 @@ def policy_values(browser: ChromiumBrowser) -> dict[str, RegValue]:
 
 
 def blocklist(sites: tuple[str, ...]) -> list[str]:
-    seen: list[str] = []
-    for domain in (*YOUTUBE_DOMAINS, *sites):
-        if domain not in seen:
-            seen.append(domain)
-    return seen
+    # Chromium applies at most 1,000 entries. Keep built-in and manual rules first.
+    return list(dict.fromkeys((*YOUTUBE_DOMAINS, *sites)))[:1000]
 
 
 def blocklist_values(sites: tuple[str, ...]) -> dict[str, RegValue]:
     return {str(i): domain for i, domain in enumerate(blocklist(sites), start=1)}
+
+
+def browser_rules(desired: DesiredState) -> dict[str, RegValue]:
+    # Chromium matches URL prefixes. Include the trailing slash for a complete label.
+    paths = tuple(f"reddit.com/r/{name}/" for name in desired.subreddits)
+    manual = desired.blocked_sites[:desired.manual_count]
+    extra = desired.blocked_sites[desired.manual_count:]
+    return blocklist_values((*manual, *paths, *extra))
 
 
 class ChromiumPoliciesLayer:
@@ -79,7 +84,7 @@ class ChromiumPoliciesLayer:
             wanted = policy_values(browser)
             ours = {name: (values or {}).get(name) for name in wanted}
             if digest(ours) != digest(wanted) or digest(listed or {}) != digest(
-                blocklist_values(desired.blocked_sites)
+                browser_rules(desired)
             ):
                 drift.append(browser.name)
         if drift:
@@ -91,7 +96,7 @@ class ChromiumPoliciesLayer:
         return LayerCheck.ok()
 
     def apply(self, desired: DesiredState) -> None:
-        wanted_list = blocklist_values(desired.blocked_sites)
+        wanted_list = browser_rules(desired)
         for browser in self._browsers:
             values = self._backend.read_reg_values(browser.key) or {}
             wanted = policy_values(browser)

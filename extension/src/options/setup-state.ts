@@ -24,6 +24,11 @@ export function emptySetup(): SetupState {
   return { policySaved: false, sitesReviewed: false, launched: false, light: { manual: 0, agentic: 0 } };
 }
 
+/** The service survives a new browser profile or cleared site storage. */
+export function hasLaunched(setup: SetupState, passwordSet: boolean, blocking: boolean): boolean {
+  return setup.launched || (passwordSet && blocking);
+}
+
 export function isSetupComplete(s: SetupState): boolean {
   return s.policySaved && s.sitesReviewed;
 }

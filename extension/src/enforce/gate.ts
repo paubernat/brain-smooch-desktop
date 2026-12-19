@@ -14,8 +14,8 @@ import type { Label, LiveVerdict, QuotaToday } from '../types';
 import { parseVideoUrl, type VideoRef } from '../url';
 import { GateOverlay } from './gate-overlay';
 import { countsQuota, gateReducer, gateVideoId, INITIAL_GATE, type FailureReason, type GateEvent, type GateState } from './gate-state';
-import { overlayModel } from './overlay-model';
-import { PlayerHold, progress, seekTo } from './player';
+import { acceptedModel, overlayModel } from './overlay-model';
+import { pauseWatchPlayer, PlayerHold, progress, seekTo, watchPlayerOwns } from './player';
 import { QuotaClock, quotaView, TICK_MS, type QuotaView } from './quota-clock';
 import { QuotaPill } from './quota-pill';
 import { ENFORCEMENT_KEY, parseEnforcement } from './settings';
@@ -66,6 +66,11 @@ export class Gate {
   private readonly pill = new QuotaPill();
   private readonly tabId = quotaTabId();
   private resumedVideo: string | null = null;
+  /** Left a video page with a video that was not LIBRE: YouTube keeps it in the
+   * miniplayer, where it would play without counting quota (or unblocked). */
+  private miniHold = false;
+  /** Last video reported to the blocked-hours counter. */
+  private reportedBlock: string | null = null;
   /** Last verdict answer, re-applied if the gate restarts for the same video. */
   private lastVerdict: { videoId: string; res: ApiResult<LiveVerdict> } | null = null;
   private readonly overlay: GateOverlay;
@@ -77,7 +82,7 @@ export class Gate {
       onDashboard: () => void api.openOptions(),
       onDispute: (label, reason) => this.dispute(label, reason),
     });
-    this.hold = new PlayerHold(() => this.mustHold());
+    this.hold = new PlayerHold((media) => this.mustHold(media));
     this.clock.subscribe(() => this.renderQuota());
     // ONE heartbeat loop for the life of the page (SPA navigations never add another).
     window.setInterval(() => this.tick(), TICK_MS);
@@ -92,10 +97,10 @@ export class Gate {
 
   /** Pause anything on a video page that the gate has not let through (also covers the
    * moment between an SPA navigation and `begin`). */
-  private mustHold(): boolean {
+  private mustHold(media?: HTMLMediaElement): boolean {
     if (this.settings.mode !== 'soft') return false;
     const ref = parseVideoUrl(location.href);
-    if (!ref) return false;
+    if (!ref) return this.miniHold && (media === undefined || watchPlayerOwns(media));
     return !(this.state.kind === 'playing' && this.state.videoId === ref.videoId);
   }
 
@@ -103,6 +108,7 @@ export class Gate {
   async begin(ref: VideoRef, shortsScroll: boolean): Promise<void> {
     const gen = ++this.generation;
     const videoId = ref.videoId;
+    this.miniHold = false;
     if (this.lastVerdict?.videoId !== videoId) this.lastVerdict = null;
     this.settings = parseEnforcement(await storageGet(ENFORCEMENT_KEY));
     if (gen !== this.generation) return;
@@ -171,10 +177,20 @@ export class Gate {
 
   private render(before: GateState): void {
     const state = this.state;
-    const model = overlayModel(state);
-    const key = state.kind === 'blocked' ? `${state.videoId}:${state.reason}` : `${gateVideoId(state)}:${state.kind}`;
-    this.overlay.render(model, key);
+    const accepted = before.kind === 'deciding' || before.kind === 'checking_quota' ? acceptedModel(state) : null;
+    if (accepted) this.overlay.accept(accepted);
+    else {
+      const model = overlayModel(state, { decisionTimeoutS: this.settings.decision_timeout_s, durationS: progress().duration });
+      const key = state.kind === 'blocked' ? `${state.videoId}:${state.reason}` : `${gateVideoId(state)}:${state.kind}`;
+      this.overlay.render(model, key);
+    }
+    if (state.kind === 'off' && before.kind !== 'off' && !(before.kind === 'playing' && !before.limited) && !parseVideoUrl(location.href)) {
+      // Left a NO / LIMITADO / undecided video: stop it in the miniplayer, and keep it stopped.
+      this.miniHold = this.settings.mode === 'soft';
+      if (this.miniHold) pauseWatchPlayer();
+    }
     this.hold.apply();
+    this.reportBlock(state);
     if (countsQuota(state)) {
       if (state.kind === 'playing') this.maybeResume(state.videoId, state.quota);
     } else if (countsQuota(before)) {
@@ -183,6 +199,14 @@ export class Gate {
       this.clock.reset();
     }
     this.renderQuota();
+  }
+
+  /** Blocked by the verdict or the Shorts feed: count it once for the dashboard's blocked hours. */
+  private reportBlock(state: GateState): void {
+    if (state.kind !== 'blocked' || (state.reason !== 'verdict' && state.reason !== 'shorts_feed')) return;
+    if (this.reportedBlock === state.videoId) return;
+    this.reportedBlock = state.videoId;
+    void api.reportBlocked(state.videoId, state.reason, progress().duration);
   }
 
   /** Pill and panel render the same view of the same clock. While blocked, the panel

@@ -42,7 +42,14 @@ def xpi_file_url(path: Path) -> str:
 
 
 def policies_document(desired: DesiredState) -> dict[str, Any]:
-    block = [site_pattern(site) for site in desired.blocked_sites]
+    block = [site_pattern(site) for site in desired.blocked_sites[:1000]]
+    # Match the community itself and its descendants without matching other names.
+    reddit = [
+        f"*://*.reddit.com/r/{name}{suffix}"
+        for name in desired.subreddits
+        for suffix in ("", "/*")
+    ]
+    block[desired.manual_count:desired.manual_count] = reddit
     policies: dict[str, Any] = {}
     if desired.xpi_url:
         policies["ExtensionSettings"] = {
@@ -55,7 +62,7 @@ def policies_document(desired: DesiredState) -> dict[str, Any]:
         "DNSOverHTTPS": {"Enabled": False, "Locked": True},
         "BlockAboutConfig": True,
         "DisableDeveloperTools": True,
-        "WebsiteFilter": {"Block": block, "Exceptions": []},
+        "WebsiteFilter": {"Block": block[:1000], "Exceptions": []},
     }
     return {"policies": policies}
 

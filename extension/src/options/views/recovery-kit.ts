@@ -29,11 +29,11 @@ function section(title: string, ...items: string[]): HTMLElement {
 }
 
 export function kit(status: LockStatus): HTMLElement {
-  const url = `${location.origin}/${hrefFor('lock')}`;
+  const url = `${location.origin}/${hrefFor('settings')}`;
   return h(
     'article',
     { className: 'kit-sheet' },
-    h('div', { className: 'kit-toolbar no-print' }, button(t('kit.print'), () => window.print(), 'primary'), h('a', { className: 'btn ghost', text: t('nav.home'), attrs: { href: hrefFor('landing') } })),
+    h('div', { className: 'kit-toolbar no-print' }, button(t('kit.print'), () => window.print(), 'primary'), h('a', { className: 'btn ghost', text: t('nav.home'), attrs: { href: hrefFor('home') } })),
     h('p', { className: 'eyebrow mono', text: t('kit.eyebrow') }),
     h('h1', { className: 'display', text: t('kit.title') }),
     h(

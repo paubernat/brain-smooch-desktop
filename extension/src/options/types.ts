@@ -173,3 +173,12 @@ export interface EnforceEvent {
   layer: string | null;
   detail: string;
 }
+
+/** GET /stats/blocked: videos the gate blocked and their total duration. */
+export interface BlockedStats {
+  videos: number;
+  total_s: number;
+  unknown_duration: number;
+  by_reason: Partial<Record<'verdict' | 'shorts_feed', number>>;
+  since: string | null;
+}

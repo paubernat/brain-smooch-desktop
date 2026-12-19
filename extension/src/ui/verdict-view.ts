@@ -27,8 +27,8 @@ const RULE_NOTES: Record<NonNullable<LiveVerdict['rule']>, string> = {
 
 /** Error text for a failed verdict request (HTTP status from the service). */
 export function verdictErrorMessage(status: number | null, error: string): string {
-  if (status === 503) return 'falta la clave del juez';
-  if (status === 502) return 'el juez ha fallado';
+  if (status === 503) return 'falta la clave de la IA';
+  if (status === 502) return 'el filtro ha fallado';
   if (status === null) return 'servicio no disponible';
   return error;
 }
@@ -43,16 +43,16 @@ export function verdictDisplay(state: VerdictState, myLabel: Label | null): Verd
     case 'idle':
       return { ...base, text: '', tone: 'muted' };
     case 'loading':
-      return { ...base, text: 'Modelo: pensando…', tone: 'muted' };
+      return { ...base, text: 'Filtro: revisando…', tone: 'muted' };
     case 'error':
-      return { ...base, text: `Modelo: ${state.message}`, tone: 'error', title: state.message };
+      return { ...base, text: `Filtro: ${state.message}`, tone: 'error', title: state.message };
   }
   const v = state.verdict;
   const title = `${v.judge} · config ${v.config}${v.partial ? ' · faltaban niveles' : ''}${v.cached ? ' · caché' : ''}`;
-  if (!v.revealed || !v.label) return { ...base, text: 'Modelo: oculto hasta que etiquetes', tone: 'muted', title };
+  if (!v.revealed || !v.label) return { ...base, text: 'Filtro: oculto hasta que etiquetes', tone: 'muted', title };
   const confidence = v.confidence === null ? '' : ` · ${roundPercent(v.confidence)}`;
   return {
-    text: `Modelo: ${v.label}${confidence}`,
+    text: `Filtro: ${v.label}${confidence}`,
     tier: v.label,
     tone: 'tier',
     note: v.source === 'rule' && v.rule ? RULE_NOTES[v.rule] : '',

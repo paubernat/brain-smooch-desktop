@@ -50,7 +50,7 @@ describe('diffPolicy', () => {
   it('shows switched rules (missing rules = all off)', () => {
     const after = edited((p) => (p.rules = { block_ai_labeled: true, block_live: false }));
     expect(diffPolicy(BASE, after)).toEqual([
-      { key: 'rules', title: 'Reglas fijas', before: '', after: '🚫 No a vídeos de IA (etiqueta de YouTube)' },
+      { key: 'rules', title: 'Reglas fijas', before: '', after: 'No a vídeos de IA' },
     ]);
     expect(diffPolicy(BASE, edited((p) => (p.rules = { block_ai_labeled: false, block_live: false })))).toEqual([]);
   });
@@ -90,7 +90,7 @@ describe('UndoStack', () => {
 
 describe('calibration wiring', () => {
   it('routes #calibracion and lets the panel read the pending summary', () => {
-    expect(parseRoute('#calibracion')).toBe('calibration');
+    expect(parseRoute('#calibracion')).toBe('panel');
     expect(ALLOWED_PATHS.test(FEEDBACK_SUMMARY_PATH)).toBe(true);
     expect(ALLOWED_PATHS.test('/policy/refresh')).toBe(false);
   });

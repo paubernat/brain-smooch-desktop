@@ -1,33 +1,43 @@
-// Hash router: #manual, #agentica, #probar ("Probar política"), #calibracion
-// (landing scrolled to the calibration card), #webs (block extra sites),
-// #canales (channel lists), #configurar (setup screen even after launch),
-// #custodio (custodian + password, right before the rocket), #candado
-// (unlock / lock settings), #kit (printable recovery kit); anything else is
-// the landing screen (the dashboard once launched).
+// Hash router of the local web. Three places:
+// - setup (#configurar): first time, the smith (rules) and the monolith (other pages);
+// - the panel, with four tabs: #panel (today), #politica, #listas, #ajustes;
+// - #kit: the printable recovery kit;
+// - #juez: a preview of what the extension shows on YouTube (fake page, no service).
+// The empty hash is the setup until it is launched, then the panel. Old
+// hashes (links from the extension and from earlier versions) still work.
 
-export type Route = 'landing' | 'setup' | 'manual' | 'agentic' | 'test' | 'calibration' | 'sites' | 'channels' | 'custodian' | 'lock' | 'kit';
+export type Route = 'home' | 'setup' | 'panel' | 'policy' | 'lists' | 'settings' | 'kit' | 'judge';
 
 const HASHES: Record<Route, string> = {
-  landing: '',
+  home: '',
   setup: '#configurar',
-  manual: '#manual',
-  agentic: '#agentica',
-  test: '#probar',
-  calibration: '#calibracion',
-  sites: '#webs',
-  channels: '#canales',
-  custodian: '#custodio',
-  lock: '#candado',
+  panel: '#panel',
+  policy: '#politica',
+  lists: '#listas',
+  settings: '#ajustes',
   kit: '#kit',
+  judge: '#juez',
 };
 
-const BY_HASH = new Map<string, Route>(
-  (Object.entries(HASHES) as [Route, string][]).filter(([, hash]) => hash).map(([route, hash]) => [hash, route]),
-);
+const LEGACY: Readonly<Record<string, Route>> = {
+  '#manual': 'policy',
+  '#agentica': 'policy',
+  '#probar': 'policy',
+  '#calibracion': 'panel',
+  '#webs': 'lists',
+  '#canales': 'lists',
+  '#custodio': 'setup',
+  '#candado': 'settings',
+};
+
+const BY_HASH = new Map<string, Route>([
+  ...(Object.entries(HASHES) as [Route, string][]).filter(([, hash]) => hash).map(([route, hash]) => [hash, route] as [string, Route]),
+  ...(Object.entries(LEGACY) as [string, Route][]),
+]);
 
 export function parseRoute(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '#').toLowerCase();
-  return BY_HASH.get(clean) ?? 'landing';
+  return BY_HASH.get(clean) ?? 'home';
 }
 
 export function hrefFor(route: Route): string {

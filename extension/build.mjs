@@ -5,7 +5,8 @@
 //   http://127.0.0.1:8765/ (onboarding + dashboard, same code as the old
 //   options page; see src/platform/storage.ts and src/service-http.ts).
 import { build, context } from 'esbuild';
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +23,7 @@ const common = {
   sourcemap: false,
   minify: false,
   legalComments: 'none',
+  loader: { '.webp': 'dataurl', '.woff2': 'binary' },
   logLevel: 'info',
 };
 
@@ -55,6 +57,9 @@ for (const dir of [dist, web]) {
 }
 for (const file of ['options.html', 'blocked.html']) cpSync(join(root, 'options', file), join(dist, file));
 cpSync(join(root, 'options', 'web.html'), join(web, 'index.html'));
+// Lilac redesign of the local web: its stylesheet, bundled fonts, the 3D scene and licences.
+cpSync(join(root, 'options', 'app.css'), join(web, 'app.css'));
+for (const dir of ['fonts', 'scene', 'licenses']) cpSync(join(root, 'options', dir), join(web, dir), { recursive: true });
 
 if (watch) {
   const contexts = await Promise.all([context(extension), context(webApp)]);
@@ -62,4 +67,12 @@ if (watch) {
   console.log('watching src/ ...');
 } else {
   await Promise.all([build(extension), build(webApp)]);
+  // The root HTML revalidates on every visit. Bust stale browser caches on upgrades.
+  const index = join(web, 'index.html');
+  let html = readFileSync(index, 'utf8');
+  for (const asset of ['app.js', 'app.css', 'scene/scenes.js']) {
+    const hash = createHash('sha256').update(readFileSync(join(web, asset))).digest('hex').slice(0, 12);
+    html = html.replace('"' + asset + '"', '"' + asset + '?v=' + hash + '"');
+  }
+  writeFileSync(index, html);
 }

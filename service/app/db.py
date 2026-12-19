@@ -170,6 +170,29 @@ CREATE TABLE IF NOT EXISTS relax_requests (
 
 -- Eventos de las capas de Windows (app/enforce/): manipulaciones reparadas, navegadores
 -- vistos o cerrados por el vigilante, aplicaciones y retiradas de capas.
+-- Vídeos que el gate ha bloqueado (veredicto NO o feed de Shorts), una fila por vídeo: el
+-- contador de horas bloqueadas (app/blocked_stats.py). `duration_s` NULL = desconocida.
+CREATE TABLE IF NOT EXISTS blocked_videos (
+    video_id TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    duration_s REAL,
+    first_blocked_at TEXT NOT NULL,
+    times INTEGER NOT NULL DEFAULT 1
+);
+
+-- Pre-veredictos del feed (app/feed.py): solo título y canal; orientativos.
+CREATE TABLE IF NOT EXISTS feed_verdicts (
+    video_id TEXT NOT NULL,
+    judge TEXT NOT NULL,
+    model TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    label TEXT NOT NULL,
+    confidence REAL NOT NULL,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (video_id, judge, model, policy_version)
+);
+
 CREATE TABLE IF NOT EXISTS enforce_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,

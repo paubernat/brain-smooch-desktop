@@ -16,7 +16,7 @@ export interface LockStatus {
 
 export interface RelaxRequest {
   id: number;
-  kind: 'policy' | 'live' | 'enforcement' | 'quota' | 'lock';
+  kind: 'policy' | 'live' | 'enforcement' | 'quota' | 'lock' | 'web_filter';
   summary: string[];
   created_at: string;
   apply_after: string;
@@ -52,6 +52,9 @@ export const lockApi = {
       }),
     ),
   login: async (password: string) => track(await fetchService<LockStatus>('POST', '/lock/login', { password })),
+  /** Needs an open session and the current password; `custodian` is who keeps the new one. */
+  changePassword: async (current: string, password: string, passwordConfirm: string, custodian: string) =>
+    track(await fetchService<LockStatus>('POST', '/lock/password', { current_password: current, password, password_confirm: passwordConfirm, custodian })),
   logout: async () => track(await fetchService<LockStatus>('POST', '/lock/logout', {})),
   saveDelay: async (hours: number) => track(await fetchService<LockStatus>('PUT', '/lock/settings', { relax_delay_hours: hours })),
   requests: () => fetchService<RelaxRequest[]>('GET', '/lock/requests'),

@@ -6,6 +6,7 @@ import type { PolicyTransport } from '../policy-patch';
 import { fetchService } from '../service-http';
 import type { EnforcementSettings, FeedbackSummary, LiveSettings, QuotaToday } from '../types';
 import type {
+  BlockedStats,
   DraftResult,
   EditResult,
   EvalOutcome,
@@ -65,11 +66,14 @@ export const optionsApi = {
   labelStats: () => fetchService<LabelStats>('GET', '/labels/stats'),
   liveSettings: () => fetchService<LiveSettings>('GET', '/settings/live'),
   saveLiveSettings: (settings: LiveSettings) => fetchService<LiveSettings>('PUT', '/settings/live', settings),
+  webFilter: () => fetchService<{ enabled: boolean }>('GET', '/settings/web-filter'),
+  saveWebFilter: (enabled: boolean) => fetchService<{ enabled: boolean }>('PUT', '/settings/web-filter', { enabled }),
   enforcement: () => fetchService<EnforcementSettings>('GET', '/settings/enforcement'),
   saveEnforcement: (settings: EnforcementSettings) => fetchService<EnforcementSettings>('PUT', '/settings/enforcement', settings),
   quotaSettings: () => fetchService<QuotaSettings>('GET', '/settings/quota'),
   saveQuotaSettings: (settings: QuotaSettings) => fetchService<QuotaSettings>('PUT', '/settings/quota', settings),
   quotaToday: () => fetchService<QuotaToday>('GET', '/quota/today'),
+  blockedStats: () => fetchService<BlockedStats>('GET', '/stats/blocked'),
   saveUiLanguage: (language: string) => fetchService<{ language: string | null }>('PUT', '/settings/ui', { language }),
   uiSettings: () => fetchService<{ language: string | null }>('GET', '/settings/ui'),
   systemLayers: () => fetchService<SystemStatus>('GET', '/system/layers', undefined, 20_000),
