@@ -227,13 +227,22 @@ def test_web_filter_preserves_manual_rules_and_uses_the_lock(client: TestClient)
     desired = state.enforce.desired()
     firefox = policies_document(desired)["policies"]["WebsiteFilter"]["Block"]
     chromium = browser_rules(desired).values()
-    assert "*://*.reddit.com/r/nsfw/*" in firefox
-    assert "*://*.reddit.com/r/nsfw" in firefox
-    assert "reddit.com/r/nsfw/" in chromium
+    # Words cover every matching community; named ones fill the gaps.
+    assert "*://*.reddit.com/r/*nsfw*" in firefox and "*://*.reddit.com/r/*Nude*" in firefox
+    assert "reddit.com/r/nsfw" in chromium and "reddit.com/r/GoneWild" in chromium
+    assert "*://*.reddit.com/r/nsfw/*" not in firefox  # covered by the word
+    assert "reddit.com/r/nudedcelebsonly/" not in chromium  # covered by "nude"
+    assert "*://*.reddit.com/r/RealGirls/*" in firefox
+    assert "reddit.com/r/RealGirls/" in chromium
+    assert "reddit.com/r/celebnsfw/" in chromium
+    for site in ("nudedex.me", "celebnic.com", "celebgate.org", "imperiodefamosas.com",
+                 "labiblioteta.com", "celebrity-captures.com"):
+        assert site in DOMAINS[:20] and site in chromium
+        assert f"*://*.{site}/*" in firefox
     assert "reddit.com" not in effective
     assert "*://*.pimpbunny.com/*" in firefox and "pimpbunny.com" in chromium
     assert len(firefox) <= 1000 and len(chromium) <= 1000
-    assert len(set(DOMAINS)) == len(DOMAINS) >= 25473
+    assert len(set(DOMAINS)) == len(DOMAINS) >= 32865
     assert "pimpbunny.com" in DOMAINS[:900]
     assert not set(DOMAINS).intersection({"google.com", "duckduckgo.com", "reddit.com"})
     assert len(effective) == len(set(manual).union(DOMAINS))

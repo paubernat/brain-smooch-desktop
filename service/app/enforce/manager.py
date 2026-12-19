@@ -104,6 +104,7 @@ class EnforceManager:
             xpi_url=self.xpi.url(),
             subreddits=web_filter.SUBREDDITS,
             manual_count=len(manual),
+            community_words=web_filter.COMMUNITY_WORDS,
         )
 
     def status(self) -> SystemStatus:

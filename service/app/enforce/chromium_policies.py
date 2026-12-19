@@ -56,7 +56,15 @@ def blocklist_values(sites: tuple[str, ...]) -> dict[str, RegValue]:
 
 def browser_rules(desired: DesiredState) -> dict[str, RegValue]:
     # Chromium matches URL prefixes. Include the trailing slash for a complete label.
-    paths = tuple(f"reddit.com/r/{name}/" for name in desired.subreddits)
+    # A word without the slash covers every community starting with it, so the
+    # communities it already covers would only waste the 1,000-entry cap.
+    words = desired.community_words
+    prefixes = tuple(f"reddit.com/r/{word}" for word in words)
+    paths = prefixes + tuple(
+        f"reddit.com/r/{name}/"
+        for name in desired.subreddits
+        if not name.startswith(words)
+    )
     manual = desired.blocked_sites[:desired.manual_count]
     extra = desired.blocked_sites[desired.manual_count:]
     return blocklist_values((*manual, *paths, *extra))

@@ -4,6 +4,8 @@ The manual policy remains independent, including overlapping domains.
 Includes the Android baseline and the ranked or leak-related portion of its
 expanded list. Sources: ShadowWhisperer/BlockLists (Adult), Block List Project
 (porn-nl), OISD NSFW for cross-checking and Tranco for priority, 2026-12-19.
+Extended the same day from the Android list (adds HaGeZi NSFW): every entry in
+the Tranco top 1M plus celebrity, leak and "famosas" sites. User reports first.
 Manual sites come first so the browser policy caps cannot displace them.
 The hosts layer receives the entire desktop set.
 """
@@ -57,7 +59,20 @@ Rule34Sluts gonewild18pl gonewildbath gonewildcebu GonewildCOMO GoneWildDACH
 GoneWildFTMs GoneWildGapo GonewildGBUK Gonewildpale gonewildwild hentai_birth
 Hentai_Dream hentai_only_ Hentai_Venus hentaidreams HentaiedPro_ HentaiFandom
 hentaifemdom HentaiFilter
+celebnsfw CelebNSFW celebnsfws celebnudedebut celebsfullynude celebsnudeandsexy
+celebsnudensfw celebnlnudes celebrinudes nudecelebsonly nudedcelebsonly
+nudecelebhub nudecelebrityarchive nostalgiacelebsnudes true_celebnsfw
 """.split()
 SUBREDDITS = tuple(dict.fromkeys(name for sub in COMMUNITIES for name in (sub, sub.lower())))
+
+# Any community whose name contains one of these. Firefox matches "contains";
+# Chromium policies only match URL prefixes, so there it means "starts with".
+# Paths are case sensitive: list the spellings people actually use.
+# Not "porn": r/EarthPorn-style communities are SFW and r/pornfree is recovery.
+COMMUNITY_WORDS = (
+    "nsfw", "Nsfw", "NSFW", "nude", "Nude", "NUDE",
+    "gonewild", "Gonewild", "GoneWild", "GONEWILD", "hentai", "Hentai", "HENTAI",
+    "rule34", "Rule34", "RULE34", "onlyfans", "Onlyfans", "OnlyFans", "ONLYFANS",
+)
 
 DOMAINS = Path(__file__).with_name("web_filter_domains.txt").read_text(encoding="ascii").splitlines()
