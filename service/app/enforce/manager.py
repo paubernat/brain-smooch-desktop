@@ -11,7 +11,9 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app import db
+from app import db, web_filter
+from app.safe_search import SafeSearch
+from app.settings_store import load_model
 from app.config import BrowserWatchMode, Settings
 from app.enforce.backend import LayerBackend
 from app.enforce.browser_watch import BrowserWatcher, BrowserWatchLayer
@@ -59,8 +61,10 @@ class EnforceManager:
         self.settings = settings
         self.backend = backend
         self.events = EventLog(database)
+        self.safe_search = SafeSearch()
         self.xpi = XpiStore(backend, settings.extension_dir)
         self._blocked_sites = blocked_sites
+        self._database = database
         registry = LayerRegistry(
             [
                 AccountsLayer(backend),
@@ -93,7 +97,21 @@ class EnforceManager:
         self.registry = registry
 
     def desired(self) -> DesiredState:
-        return DesiredState(blocked_sites=self._blocked_sites(), xpi_url=self.xpi.url())
+        manual = self._blocked_sites()
+        setting = load_model(self._database, web_filter.WEB_FILTER_KEY, web_filter.WebFilter)
+        if not setting.enabled:
+            return DesiredState(blocked_sites=manual, xpi_url=self.xpi.url())
+        return DesiredState(
+            blocked_sites=tuple(
+                dict.fromkeys((*manual, *web_filter.SEARCH_ENGINES, *web_filter.DOMAINS))
+            ),
+            xpi_url=self.xpi.url(),
+            subreddits=web_filter.SUBREDDITS,
+            manual_count=len(manual),
+            community_words=web_filter.COMMUNITY_WORDS,
+            host_overrides=self.safe_search.host_overrides(),
+            safe_search=True,
+        )
 
     def status(self) -> SystemStatus:
         return SystemStatus(

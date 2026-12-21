@@ -16,6 +16,8 @@ import {
 import type {
   EnforcementSettings,
   FeedbackSummary,
+  FeedItem,
+  FeedResult,
   FichaPayload,
   FichaResponse,
   Label,
@@ -59,6 +61,11 @@ export const api = {
   quotaToday: (videoId: string, durationS: number | null, positionS: number | null, timeoutMs?: number) =>
     call<QuotaToday>('GET', quotaTodayPath(videoId, durationS, positionS), undefined, timeoutMs),
   quotaHeartbeat: (body: QuotaHeartbeat, timeoutMs?: number) => call<QuotaToday>('POST', QUOTA_HEARTBEAT_PATH, body, timeoutMs),
+  /** Pre-verdicts of feed thumbnails (fail open: the caller ignores errors). */
+  feedVerdicts: (items: FeedItem[], timeoutMs?: number) => call<{ results: FeedResult[] }>('POST', '/feed/verdicts', { items }, timeoutMs),
+  /** The gate blocked this video: the dashboard's blocked-hours counter (once per video). */
+  reportBlocked: (videoId: string, reason: 'verdict' | 'shorts_feed', durationS: number | null) =>
+    call<unknown>('POST', `/stats/blocked/${encodeURIComponent(videoId)}`, { reason, duration_s: durationS }),
   putPolicy: (content: PanelPolicyContent, expectedVersion: number) =>
     call<PanelPolicy>('PUT', POLICY_PATH, { content, expected_version: expectedVersion }),
   openOptions: (section?: OptionsSection) => {

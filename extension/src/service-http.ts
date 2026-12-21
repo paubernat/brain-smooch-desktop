@@ -52,12 +52,21 @@ export function isDeferred(data: unknown): data is DeferredBody {
   return !!data && typeof data === 'object' && (data as DeferredBody).deferred === true;
 }
 
+/** Demo mode of the local web: a fake service in memory answers every request. */
+export type FakeService = (method: HttpMethod, path: string, body: unknown) => Promise<ApiResult<unknown>>;
+let fake: FakeService | null = null;
+
+export function useFakeService(handler: FakeService): void {
+  fake = handler;
+}
+
 export async function fetchService<T>(
   method: HttpMethod,
   path: string,
   body?: unknown,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<ApiResult<T>> {
+  if (fake) return (await fake(method, path, body)) as ApiResult<T>;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const headers: Record<string, string> = body !== undefined ? { 'content-type': 'application/json' } : {};

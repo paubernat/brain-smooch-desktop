@@ -20,6 +20,7 @@ import { channelTier, withChannel } from './channel-lists';
 import { onBridgeNavigation, requestSnapshot } from './bridge-client';
 import { debugLog, dumpSpike, initDebug } from './debug';
 import { Gate } from './enforce/gate';
+import { FeedPainter } from './feed/feed';
 import { quotaLine } from './enforce/quota-view';
 import { NavTracker, navStep } from './enforce/shorts-scroll';
 import { buildFicha } from './extract/ficha';
@@ -52,6 +53,7 @@ let channel: { videoId: string; name: string; tier: Label | null } | null = null
 let lastHref: string | null = null;
 let shortsScroll = false;
 const navigation = new NavTracker();
+const feed = new FeedPainter();
 
 function retryCurrent(): void {
   const ref = parseVideoUrl(location.href);
@@ -198,6 +200,7 @@ async function loadVerdict(videoId: string, gen: number): Promise<void> {
   panel.setVerdict({ kind: 'loading' });
   const res = await api.requestVerdict(videoId);
   if (gen === generation) void gate.verdict(videoId, res);
+  if (res.ok) feed.forget(videoId); // the feed now gets the full verdict for this thumbnail
   if (!current()) return;
   if (!res.ok) {
     panel.setVerdict({ kind: 'error', message: verdictErrorMessage(res.status, res.error) });
@@ -291,6 +294,7 @@ async function main(): Promise<void> {
   window.addEventListener('popstate', () => checkLocation());
   window.setInterval(checkLocation, URL_POLL_MS);
   checkLocation();
+  void feed.start();
 }
 
 void main();

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from app import db
 
-RequestKind = Literal["policy", "live", "enforcement", "quota", "lock"]
+RequestKind = Literal["policy", "live", "enforcement", "quota", "lock", "web_filter"]
 RequestStatus = Literal["pending", "applied", "cancelled", "conflict"]
 
 Clock = Callable[[], datetime]

@@ -1,51 +1,30 @@
-// Entry point of the local web (onboarding + dashboard, served by the service
-// at http://127.0.0.1:8765/): language first, then a hash-routed view under a
-// fixed top bar. Changing the language re-renders the current view and is
-// sent to the service so the extension's screens use it too.
-import { isExtensionContext } from '../platform/storage';
+// Entry point of the local web (served by the service at
+// http://127.0.0.1:8765/). Three places: the first setup, the panel (four
+// tabs), the printable kit and #juez (a preview of the extension on YouTube). The frame (and its 3D scene) stays across
+// routes; only the stage and the side panel change.
+//
+// Demo mode (?demo, or index.html opened from disk): a fake service in memory
+// answers everything and nothing is stored, to try every screen safely.
+import { isExtensionContext, storageSet, useMemoryStorage } from '../platform/storage';
+import { useFakeService } from '../service-http';
 import { optionsApi } from './api';
-import { topBar } from './components/topbar';
-import { currentLang, initLang, isLang, onLangChange, setLang, storedLang, t, type MessageKey } from './i18n';
+import { DEMO_PASSWORD, demoReset, demoService, demoSkipSetup } from './app/demo';
+import { closeJudgePreview, renderJudgePreview } from './app/judge-preview';
+import { renderPanel, timers, type PanelTab } from './app/panel';
+import { renderSetup } from './app/setup';
+import { Shell } from './app/shell';
+import { h } from './dom';
+import { currentLang, initLang, isLang, onLangChange, setLang, storedLang, t } from './i18n';
 import { lockApi } from './lock-client';
-import { importSetup, SETUP_IMPORT_PARAM } from './setup-state';
-import { currentRoute, onRouteChange, type Route } from './router';
-import { renderChannels } from './views/channels';
-import { renderCustodian } from './views/custodian';
-import { renderLanding } from './views/landing';
-import { renderLock } from './views/lock';
-import { renderManual } from './views/manual';
+import { currentRoute, go, hrefFor, onRouteChange, type Route } from './router';
+import { hasLaunched, importSetup, loadSetup, SETUP_IMPORT_PARAM } from './setup-state';
 import { renderRecoveryKit } from './views/recovery-kit';
-import { renderSites } from './views/sites';
-import { renderTestPolicy } from './views/test-policy';
-import { renderWizard } from './wizard';
 
-const VIEWS: Record<Route, () => HTMLElement> = {
-  landing: () => renderLanding(),
-  setup: () => renderLanding({ forceSetup: true }),
-  manual: renderManual,
-  agentic: renderWizard,
-  test: renderTestPolicy,
-  calibration: () => renderLanding({ focusCalibration: true }),
-  sites: renderSites,
-  channels: renderChannels,
-  custodian: renderCustodian,
-  lock: renderLock,
-  kit: renderRecoveryKit,
-};
+const TABS: Partial<Record<Route, PanelTab>> = { panel: 'panel', policy: 'policy', lists: 'lists', settings: 'settings' };
 
-const TITLES: Record<Route, MessageKey> = {
-  landing: 'title.landing',
-  setup: 'title.setup',
-  manual: 'title.manual',
-  agentic: 'title.agentic',
-  test: 'title.test',
-  calibration: 'title.calibration',
-  sites: 'title.sites',
-  channels: 'title.channels',
-  custodian: 'title.custodian',
-  lock: 'title.lock',
-  kit: 'title.kit',
-};
+function isDemo(query: URLSearchParams): boolean {
+  return query.has('demo') || location.protocol === 'file:';
+}
 
 /** On the web: no stored language yet -> the one saved in the service (if any). */
 async function syncLanguage(): Promise<void> {
@@ -57,30 +36,106 @@ async function syncLanguage(): Promise<void> {
   onLangChange((lang) => void optionsApi.saveUiLanguage(lang));
 }
 
+/** Demo: a launched system (custodian password = DEMO_PASSWORD). */
+async function skipToPanel(): Promise<void> {
+  demoSkipSetup(t('app.demo.custodian'));
+  await storageSet({ setupState: { policySaved: true, sitesReviewed: true, launched: true, light: { manual: 1, agentic: 1 } } });
+}
+
+function demoBadge(): HTMLElement {
+  const skip = h('button', { text: t('app.demo.skip'), attrs: { type: 'button' } });
+  skip.addEventListener('click', () => {
+    void skipToPanel().then(() => {
+      go('panel');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+  });
+  const restart = h('button', { text: t('app.demo.restart'), attrs: { type: 'button' } });
+  restart.addEventListener('click', () => {
+    demoReset();
+    void storageSet({ setupState: null }).then(() => {
+      go('home');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+  });
+  const judge = h('a', { text: t('app.demo.judge'), attrs: { href: hrefFor('judge') } });
+  return h(
+    'div',
+    { className: 'bs-demo', attrs: { role: 'note' } },
+    h('strong', { text: t('app.demo.title') }),
+    h('span', { text: t('app.demo.text', { password: DEMO_PASSWORD }) }),
+    skip,
+    restart,
+    judge,
+  );
+}
+
 async function start(): Promise<void> {
   const query = new URLSearchParams(location.search);
-  if (query.has(SETUP_IMPORT_PARAM)) {
+  const demo = isDemo(query);
+  if (demo) {
+    useMemoryStorage();
+    useFakeService(demoService);
+    await initLang();
+    if (query.get('demo') === 'panel') await skipToPanel(); // ?demo=panel: straight to the panel
+  }
+  if (!demo && query.has(SETUP_IMPORT_PARAM)) {
     await importSetup(query.get(SETUP_IMPORT_PARAM));
     history.replaceState(null, '', `${location.pathname}${location.hash}`);
   }
   await initLang();
-  await syncLanguage();
-  await lockApi.status(); // recovers the CSRF token of an open admin session
+  if (!demo) await syncLanguage();
+  const lock = await lockApi.status(); // recovers the CSRF token of an open admin session
   const app = document.getElementById('app');
   if (!app) return;
-  const bar = document.createElement('div');
-  document.body.prepend(bar);
-  const render = (route: Route, scroll = true) => {
-    document.documentElement.lang = currentLang();
-    document.title = t(TITLES[route]);
-    bar.replaceChildren(topBar());
-    const view = VIEWS[route]();
-    view.classList.add('view-enter');
-    app.replaceChildren(view);
-    if (scroll) window.scrollTo({ top: 0 });
+  const shell = new Shell(demo);
+  app.replaceChildren(shell.root);
+  let badge: HTMLElement | null = null;
+
+  const health = async () => {
+    const res = await optionsApi.health();
+    shell.setStatus(res.ok ? t('app.connected') : t('app.offline'), res.ok);
   };
-  onLangChange(() => render(currentRoute(), false));
-  onRouteChange((route) => render(route));
+
+  const render = async (route: Route) => {
+    while (timers.length) window.clearInterval(timers.pop());
+    closeJudgePreview();
+    document.documentElement.lang = currentLang();
+    shell.renderChrome();
+    void health();
+    if (demo) {
+      badge?.remove();
+      badge = demoBadge();
+      document.body.append(badge);
+    }
+    if (route === 'judge') {
+      badge?.remove();
+      document.title = t('app.judge.title');
+      app.replaceChildren(renderJudgePreview());
+      return;
+    }
+    if (route === 'kit') {
+      document.title = t('kit.title');
+      app.replaceChildren(renderRecoveryKit());
+      return;
+    }
+    if (!app.contains(shell.root)) app.replaceChildren(shell.root);
+    const setup = await loadSetup();
+    const tab = TABS[route];
+    const passwordSet = lock.ok && lock.data.password_set;
+    const enforcement = route === 'home' && !setup.launched && passwordSet ? await optionsApi.enforcement() : null;
+    if (route !== currentRoute()) return;
+    const launched = hasLaunched(setup, passwordSet, enforcement?.ok === true && enforcement.data.mode === 'soft');
+    if (route === 'setup' || (route === 'home' && !launched)) {
+      document.title = t('app.title.setup');
+      await renderSetup(shell);
+      return;
+    }
+    document.title = t('app.title.panel');
+    renderPanel(shell, tab ?? 'panel');
+  };
+  onLangChange(() => void render(currentRoute()));
+  onRouteChange((route) => void render(route));
 }
 
 void start();

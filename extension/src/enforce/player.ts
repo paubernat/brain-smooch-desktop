@@ -3,19 +3,38 @@
 // Media events do not bubble, so the hold listens in the capture phase.
 
 export class PlayerHold {
-  constructor(private readonly shouldHold: () => boolean) {
+  /** `shouldHold(media)`: must this media element stay paused now? */
+  constructor(private readonly shouldHold: (media: HTMLMediaElement) => boolean) {
     document.addEventListener(
       'play',
       (event) => {
-        if (event.target instanceof HTMLMediaElement && this.shouldHold()) event.target.pause();
+        if (event.target instanceof HTMLMediaElement && this.shouldHold(event.target)) event.target.pause();
       },
       true,
     );
   }
 
-  /** Re-check now (after a state change): pause everything if holding. */
+  /** Re-check now (after a state change): pause whatever must be held. */
   apply(): void {
-    if (this.shouldHold()) pauseAll();
+    for (const video of Array.from(document.querySelectorAll('video'))) {
+      if (!video.paused && this.shouldHold(video)) video.pause();
+    }
+  }
+}
+
+/** Containers of the watch-page player: on its page or shrunk into the miniplayer after
+ * leaving it (YouTube moves the same player there). Feed hover previews live elsewhere. */
+const WATCH_PLAYER_HOSTS = 'ytd-miniplayer, ytd-watch-flexy, ytd-watch-grid, #movie_player';
+
+/** The watch-page / miniplayer video (not a feed hover preview). */
+export function watchPlayerOwns(media: Element): boolean {
+  return media.closest(WATCH_PLAYER_HOSTS) !== null && media.closest('ytd-video-preview, #inline-player') === null;
+}
+
+/** Pause the watch-page player (it lives on in the miniplayer after leaving the page). */
+export function pauseWatchPlayer(): void {
+  for (const video of Array.from(document.querySelectorAll('video'))) {
+    if (!video.paused && watchPlayerOwns(video)) video.pause();
   }
 }
 
@@ -25,11 +44,19 @@ export function pauseAll(): void {
   }
 }
 
-const MAIN_VIDEO_SELECTORS = ['ytd-reel-video-renderer[is-active] video', '#shorts-player video', '#movie_player video', 'video.html5-main-video'];
+const SHORTS_SELECTORS = ['ytd-reel-video-renderer[is-active] video', '#shorts-player video'];
+const WATCH_SELECTORS = ['#movie_player video', 'video.html5-main-video'];
+
+/** Where to look for the main video on this page. YouTube keeps the Shorts player in the
+ * DOM (hidden, paused) after leaving Shorts: on /watch it must not win, or the quota sees
+ * a paused video and never counts. */
+export function mainVideoSelectors(pathname: string): string[] {
+  return pathname.startsWith('/shorts/') ? [...SHORTS_SELECTORS, ...WATCH_SELECTORS] : [...WATCH_SELECTORS, ...SHORTS_SELECTORS];
+}
 
 /** The video on screen (on Shorts, the active one). */
 export function mainVideo(): HTMLVideoElement | null {
-  for (const selector of MAIN_VIDEO_SELECTORS) {
+  for (const selector of mainVideoSelectors(location.pathname)) {
     const el = document.querySelector(selector);
     if (el instanceof HTMLVideoElement) return el;
   }

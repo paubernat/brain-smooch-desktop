@@ -9,6 +9,7 @@ from app.enforcement import SETTINGS_KEY, EnforcementSettings
 from app.lock.classify import enforcement_relaxations
 from app.routes.deps import Ctx
 from app.settings_store import load_model, save_model
+from app.web_filter import WEB_FILTER_KEY, WebFilter
 
 router = APIRouter(prefix="/settings")
 
@@ -34,6 +35,25 @@ async def put_enforcement(
     relax = enforcement_relaxations(current, body)
     ctx.lock.authorize(request, relax, kind="enforcement", payload=body.model_dump())
     return save_model(ctx.database, SETTINGS_KEY, body)
+
+
+@router.get("/web-filter")
+async def get_web_filter(ctx: Ctx) -> WebFilter:
+    return load_model(ctx.database, WEB_FILTER_KEY, WebFilter)
+
+
+@router.put("/web-filter")
+async def put_web_filter(body: WebFilter, request: Request, ctx: Ctx) -> WebFilter:
+    current = load_model(ctx.database, WEB_FILTER_KEY, WebFilter)
+    if current == body:
+        return current
+    if not body.enabled:
+        ctx.lock.authorize(
+            request, ["web_filter:off"], kind="web_filter", payload=body.model_dump()
+        )
+    saved = save_model(ctx.database, WEB_FILTER_KEY, body)
+    ctx.enforce.notify_policy_changed()
+    return saved
 
 
 @router.get("/ui", response_model=UiSettings)

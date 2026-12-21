@@ -1,6 +1,6 @@
 // Floating label panel: NO / LIMITADO / LIBRE + optional reason + level
 // status (L1..L4) + pending-feedback badge + "IA" / "LIVE" badges for the
-// current video, the live verdict of the model ("Modelo: LIBRE · 87 %") and a
+// current video, the live verdict of the smart filter ("Filtro: LIBRE · 87 %") and a
 // "📌 Canal → NO / LIMITADO / LIBRE" control that pins the video's channel,
 // plus the daily quota meter while a LIMITADO video is counted.
 // Isolated from YouTube's CSS with a
@@ -11,6 +11,7 @@
 // a "waiting" state and the content script queues the label instead.
 import { t } from '../options/i18n';
 import { LABELS, type Label, type LabelInfo, type LevelStatus, type Metadata } from '../types';
+import { loadBrandFonts } from './brand-fonts';
 import { PANEL_CSS } from './panel-styles';
 import { SHORTCUTS, shortcutLabel } from './shortcuts';
 import { verdictDisplay, type VerdictState } from './verdict-view';
@@ -105,6 +106,7 @@ export class LabelPanel {
     const style = h('style');
     style.textContent = PANEL_CSS;
     this.root.append(style, this.panel);
+    loadBrandFonts();
     this.build();
     window.addEventListener('keydown', (e) => this.onKey(e), true);
   }

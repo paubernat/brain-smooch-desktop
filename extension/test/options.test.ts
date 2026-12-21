@@ -61,7 +61,7 @@ describe('policy form mapping', () => {
     const back = formToPolicy(form);
     expect(back.rules).toEqual({ block_ai_labeled: true, block_live: true });
     expect(samePolicy(POLICY, back)).toBe(false);
-    expect(RULE_SWITCHES.map((r) => t(r.title))).toEqual(['🚫 No a vídeos de IA (etiqueta de YouTube)', '📡 No a directos (live)']);
+    expect(RULE_SWITCHES.map((r) => t(r.title))).toEqual(['No a vídeos de IA', 'No a directos']);
     expect(t(RULE_SWITCHES[0]!.note)).toBe('Solo detecta lo que el creador declara; el resto lo decide el modelo.');
   });
 
@@ -146,9 +146,9 @@ describe('format and router', () => {
   });
 
   it('parses hash routes', () => {
-    expect(parseRoute('#manual')).toBe('manual');
-    expect(parseRoute('#/agentica')).toBe('agentic');
-    expect(parseRoute('')).toBe('landing');
+    expect(parseRoute('#manual')).toBe('policy');
+    expect(parseRoute('#/agentica')).toBe('policy');
+    expect(parseRoute('')).toBe('home');
   });
 });
 

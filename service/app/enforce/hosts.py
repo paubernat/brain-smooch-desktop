@@ -11,6 +11,9 @@ Idempotent: the block is rebuilt from scratch and everything outside it is prese
 for byte (line endings included). `hosts` has no wildcards, so each site gets the bare domain
 and `www.`; the browser policies (E4/E5) cover the other subdomains. With no blocked sites the
 block is removed.
+
+With the web filter on, the block also starts with `host_overrides` (address, host): the
+search domains pointed at their locked SafeSearch servers (see `app.safe_search`).
 """
 
 import re
@@ -23,11 +26,18 @@ BEGIN = "# BEGIN BrainSmooch"
 BEGIN_LINE = f"{BEGIN} (managed by the Brain Smooch service; do not edit)"
 END = "# END BrainSmooch"
 SINKS = ("0.0.0.0", "::")
-_ENTRY = re.compile(r"^\s*(?:0\.0\.0\.0|::)\s+\S+\s*$")
+# Ours to strip: sinks, and SafeSearch overrides (any address, search domains only).
+_ENTRY = re.compile(
+    r"^\s*(?:(?:0\.0\.0\.0|::)\s+\S+"
+    r"|[0-9A-Fa-f:.]+\s+(?:www\.)?(?:google\.[a-z.]+|duckduckgo\.com))\s*$"
+)
+_SINK = re.compile(r"^\s*(?:0\.0\.0\.0|::)\s+\S+\s*$")
 
 
-def block_lines(sites: tuple[str, ...]) -> list[str]:
-    lines = [BEGIN_LINE]
+def block_lines(
+    sites: tuple[str, ...], overrides: tuple[tuple[str, str], ...] = ()
+) -> list[str]:
+    lines = [BEGIN_LINE, *(f"{address} {host}" for address, host in overrides)]
     for sink in SINKS:
         for site in sites:
             lines += [f"{sink} {site}", f"{sink} www.{site}"]
@@ -79,18 +89,20 @@ def parse_block(text: str) -> list[str] | None:
 def blocked_hosts(text: str) -> set[str]:
     """Host names sunk by our block."""
     entries = parse_block(text) or []
-    return {entry.split()[1] for entry in entries if _ENTRY.match(entry)}
+    return {entry.split()[1] for entry in entries if _SINK.match(entry)}
 
 
-def render(text: str, sites: tuple[str, ...]) -> str:
-    """`text` with exactly one up-to-date block at the end (none if `sites` is empty)."""
+def render(
+    text: str, sites: tuple[str, ...], overrides: tuple[tuple[str, str], ...] = ()
+) -> str:
+    """`text` with exactly one up-to-date block at the end (none if it would be empty)."""
     base = strip_block(text)
-    if not sites:
+    if not sites and not overrides:
         return base
     nl = _newline(text)
     if base and not base.endswith(("\n", "\r")):
         base += nl
-    return base + nl.join(block_lines(sites)) + nl
+    return base + nl.join(block_lines(sites, overrides)) + nl
 
 
 def _decode(data: bytes | None) -> str:
@@ -114,16 +126,16 @@ class HostsLayer:
 
     def check(self, desired: DesiredState) -> LayerCheck:
         text = _decode(self._backend.read_bytes(self.path))
-        if render(text, desired.blocked_sites) == text:
+        if render(text, desired.blocked_sites, desired.host_overrides) == text:
             return LayerCheck.ok(f"{len(desired.blocked_sites)} site(s)")
-        if parse_block(text) is None and desired.blocked_sites:
+        if parse_block(text) is None and (desired.blocked_sites or desired.host_overrides):
             return LayerCheck("absent", "no BrainSmooch block in hosts")
         return LayerCheck("drift", "hosts block differs")
 
     def apply(self, desired: DesiredState) -> None:
         data = self._backend.read_bytes(self.path)
         text = _decode(data)
-        updated = render(text, desired.blocked_sites)
+        updated = render(text, desired.blocked_sites, desired.host_overrides)
         if updated != text:
             self._backend.write_bytes(self.path, _encode(updated))
             self._backend.flush_dns()

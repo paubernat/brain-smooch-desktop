@@ -71,3 +71,46 @@ export function cleanDomainList(values: unknown): string[] {
   }
   return out;
 }
+
+// Optional web filter: catch adult sites no list knows yet. Same rule as the
+// Android app (WebFilter.kt). Each word was checked against the Tranco top 1M:
+// bare "nude", "xxx", "sex", "fap", "leak" and "milf" hit real shops, towns and brands.
+const ADULT_TLDS = new Set(['xxx', 'porn', 'sex', 'adult']);
+const ADULT_WORDS = [
+  'porn', 'hentai', 'nudes', 'onlyfans', 'nsfw', 'camgirl', 'sextape', 'rule34',
+  'fappening', 'fapello', 'deepnude', 'ainude', 'nudeleak', 'leakednude', 'celebnude',
+  'nudeceleb', 'celebleak', 'nudepic', 'nudephoto', 'nudevideo', 'nudegirl', 'nudemodel',
+  'nudechat', 'desnudas', 'milfs', 'hotmilf', 'localmilf', 'milfmeet', 'milfhook',
+  'milftube', 'xxxvideo', 'xxxporn', 'xxxsex', 'sexxxx', 'celeb', 'imperiodefamosas', 'biblioteta',
+];
+const INNOCENT_WORDS = [
+  'odpornos', 'odporny', 'odporna', 'odporne', // Polish "immunity"
+  'pornograffitti', 'revengeporn', 'brainonporn', 'shentai', 'nudestix', 'milfshake',
+  'celebrat', 'celebrex', 'celebritycruise', 'mathcelebrity',
+];
+
+/** The host name itself says it is an adult site. */
+export function adultHost(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/\.+$/, '');
+  const labels = host.split('.');
+  if (ADULT_TLDS.has(labels[labels.length - 1] ?? '')) return true;
+  if (labels.some((l) => l === 'pornic' || l.endsWith('-pornic'))) return false; // French town
+  // Drop only the innocent word: "celebratenudes" must still match "nudes".
+  const name = INNOCENT_WORDS.reduce((text, word) => text.split(word).join('-'), host);
+  return ADULT_WORDS.some((word) => name.includes(word));
+}
+
+/** The blocked domain (or, with the web filter, the adult host) that covers `url`. */
+export function blockedFor(url: string, list: readonly string[], filter: boolean): string | null {
+  const domain = blockedDomainFor(url, list);
+  if (domain || !filter) return domain;
+  try {
+    const { protocol, hostname } = new URL(url);
+    if ((protocol === 'http:' || protocol === 'https:') && adultHost(hostname)) {
+      return hostname.replace(/^www\./, '');
+    }
+  } catch {
+    // Not a URL: nothing to block.
+  }
+  return null;
+}

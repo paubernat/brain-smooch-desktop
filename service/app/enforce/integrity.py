@@ -36,7 +36,11 @@ class LayersState(BaseModel):
 
 def _snapshot(desired: DesiredState) -> dict[str, Any]:
     """JSON form of the desired state, as stored in `settings` (tuples become lists)."""
-    return {"blocked_sites": list(desired.blocked_sites), "xpi_url": desired.xpi_url}
+    return {
+        "blocked_sites": list(desired.blocked_sites),
+        "xpi_url": desired.xpi_url,
+        "subreddits": list(desired.subreddits),
+    }
 
 
 class IntegrityMonitor:

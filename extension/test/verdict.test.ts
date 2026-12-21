@@ -36,7 +36,7 @@ const ready = (over: Partial<LiveVerdict> = {}): VerdictState => ({ kind: 'ready
 describe('verdictDisplay', () => {
   it('shows label and rounded confidence with the tier color', () => {
     const d = verdictDisplay(ready(), null);
-    expect(d.text).toBe('Modelo: LIBRE · 87 %');
+    expect(d.text).toBe('Filtro: LIBRE · 87 %');
     expect(d.tier).toBe('LIBRE');
     expect(d.match).toBeNull();
     expect(d.note).toBe('');
@@ -49,7 +49,7 @@ describe('verdictDisplay', () => {
 
   it('notes the rule that decided', () => {
     const d = verdictDisplay(ready({ source: 'rule', rule: 'block_ai_labeled', label: 'NO', confidence: 1 }), null);
-    expect(d.text).toBe('Modelo: NO · 100 %');
+    expect(d.text).toBe('Filtro: NO · 100 %');
     expect(d.note).toBe('regla: IA');
     expect(verdictDisplay(ready({ source: 'rule', rule: 'block_live', label: 'NO' }), null).note).toBe('regla: directo');
   });
@@ -57,17 +57,17 @@ describe('verdictDisplay', () => {
   it('keeps a hidden verdict hidden, without match', () => {
     const state = ready({ revealed: false, label: null, confidence: null, probs: null, source: null });
     const d = verdictDisplay(state, 'NO');
-    expect(d.text).toBe('Modelo: oculto hasta que etiquetes');
+    expect(d.text).toBe('Filtro: oculto hasta que etiquetes');
     expect(d.match).toBeNull();
     expect(needsReveal(state)).toBe(true);
     expect(needsReveal(ready())).toBe(false);
   });
 
   it('has loading, error and idle states', () => {
-    expect(verdictDisplay({ kind: 'loading' }, null).text).toBe('Modelo: pensando…');
-    expect(verdictDisplay({ kind: 'error', message: 'falta la clave del juez' }, null)).toMatchObject({ tone: 'error', text: 'Modelo: falta la clave del juez' });
+    expect(verdictDisplay({ kind: 'loading' }, null).text).toBe('Filtro: revisando…');
+    expect(verdictDisplay({ kind: 'error', message: 'falta la clave de la IA' }, null)).toMatchObject({ tone: 'error', text: 'Filtro: falta la clave de la IA' });
     expect(verdictDisplay({ kind: 'idle' }, null).text).toBe('');
-    expect(verdictErrorMessage(503, 'x')).toBe('falta la clave del juez');
+    expect(verdictErrorMessage(503, 'x')).toBe('falta la clave de la IA');
     expect(verdictErrorMessage(null, 'x')).toBe('servicio no disponible');
   });
 });
@@ -81,7 +81,7 @@ describe('panel verdict section', () => {
     const section = () => dom.documentElement.findAll((el) => el.classList.contains('verdict'))[0]!;
     expect(section().classList.contains('hidden')).toBe(true);
     panel.setVerdict(ready());
-    expect(section().textContent).toBe('Modelo: LIBRE · 87 %');
+    expect(section().textContent).toBe('Filtro: LIBRE · 87 %');
     panel.setLabel({ label: 'NO', reason: null, labeled_at: 'x' });
     expect(section().textContent).toContain('✗ no coincide');
     panel.setVideo('bbbbbbbbbbb', 'Otro');
@@ -123,7 +123,7 @@ describe('live judge settings and "Probar política"', () => {
   });
 
   it('routes #probar and starts a tuning session on a policy', () => {
-    expect(parseRoute('#probar')).toBe('test');
+    expect(parseRoute('#probar')).toBe('policy');
     const state = initialTuneState(null);
     expect(state).toMatchObject({ draft: null, judge: null, config: 'D', evaluation: null });
   });

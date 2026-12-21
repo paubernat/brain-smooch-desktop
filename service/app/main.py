@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import db
+from app import blocked_stats, db
 from app.config import Settings, get_settings
 from app.enforce.backend import LayerBackend
 from app.enforce.manager import EnforceManager
@@ -39,11 +39,13 @@ from app.policy_migration import migrate_verdict_keys
 from app.policy_store import PolicyStore
 from app.quota.tracker import QuotaTracker
 from app.routes import enforcement as enforcement_routes
+from app.routes import feed as feed_routes
 from app.routes import feedback as feedback_routes
 from app.routes import judges as judges_routes
 from app.routes import lock as lock_routes
 from app.routes import policy as policy_routes
 from app.routes import quota as quota_routes
+from app.routes import stats as stats_routes
 from app.routes import system as system_routes
 from app.routes import verdicts as verdict_routes
 from app.settings_store import load_model
@@ -66,6 +68,8 @@ def create_app(settings: Settings | None = None, backend: LayerBackend | None = 
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = db.Database(settings.db_path)
         database.init()
+        with database.connect() as conn:
+            blocked_stats.backfill_from_verdicts(conn)
         migrate_verdict_keys(database, settings.policy_path, settings.policy_history_dir)
         settings.frames_dir.mkdir(parents=True, exist_ok=True)
         async with httpx.AsyncClient(
@@ -147,6 +151,8 @@ def create_app(settings: Settings | None = None, backend: LayerBackend | None = 
     app.include_router(judges_routes.router)
     app.include_router(verdict_routes.router)
     app.include_router(quota_routes.router)
+    app.include_router(stats_routes.router)
+    app.include_router(feed_routes.router)
     app.include_router(enforcement_routes.router)
     app.include_router(lock_routes.router)
     app.include_router(system_routes.router)

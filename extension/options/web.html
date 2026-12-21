@@ -3,13 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
     <title>Brain Smooch</title>
     <link rel="icon" href="icons/icon.svg" />
-    <link rel="stylesheet" href="options.css" />
+    <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <main id="app" class="container"></main>
+    <main id="app"></main>
+    <!-- 3D background: Three.js (MIT), the fsaverage5 brain mesh (nilearn, BSD) and the scenes. -->
+    <script src="scene/assets/three-bundle.js"></script>
+    <script src="scene/assets/brain_data.js"></script>
+    <script src="scene/scenes.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

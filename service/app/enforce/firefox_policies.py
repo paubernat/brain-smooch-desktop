@@ -42,7 +42,18 @@ def xpi_file_url(path: Path) -> str:
 
 
 def policies_document(desired: DesiredState) -> dict[str, Any]:
-    block = [site_pattern(site) for site in desired.blocked_sites]
+    block = [site_pattern(site) for site in desired.blocked_sites[:1000]]
+    # A word matches any community containing it (and its pages). Named communities
+    # match themselves and their descendants without matching other names; skip
+    # those a word already covers so they don't waste the 1,000-entry cap.
+    words = desired.community_words
+    reddit = [f"*://*.reddit.com/r/*{word}*" for word in words] + [
+        f"*://*.reddit.com/r/{name}{suffix}"
+        for name in desired.subreddits
+        if not any(word in name for word in words)
+        for suffix in ("", "/*")
+    ]
+    block[desired.manual_count:desired.manual_count] = reddit
     policies: dict[str, Any] = {}
     if desired.xpi_url:
         policies["ExtensionSettings"] = {
@@ -55,7 +66,7 @@ def policies_document(desired: DesiredState) -> dict[str, Any]:
         "DNSOverHTTPS": {"Enabled": False, "Locked": True},
         "BlockAboutConfig": True,
         "DisableDeveloperTools": True,
-        "WebsiteFilter": {"Block": block, "Exceptions": []},
+        "WebsiteFilter": {"Block": block[:1000], "Exceptions": []},
     }
     return {"policies": policies}
 

@@ -45,8 +45,11 @@ class LoginIn(BaseModel):
 
 
 class PasswordChangeIn(BaseModel):
+    current_password: str = Field(max_length=1024)
     password: str
     password_confirm: str
+    # Who keeps the new one (it may go to someone else); None keeps the current name.
+    custodian: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class LockSettingsIn(BaseModel):
@@ -121,13 +124,27 @@ async def post_logout(request: Request, response: Response, ctx: Ctx) -> LockSta
 async def post_password(
     body: PasswordChangeIn, request: Request, response: Response, ctx: Ctx
 ) -> LockStatus:
-    """Cambiar la contraseña: siempre con sesión de administrador. Cierra las demás sesiones."""
+    """Cambiar la contraseña (y quién la guarda). Pide sesión de administrador **y** la
+    contraseña actual: una sesión que abrió el custodio no basta para quedarse con el
+    candado. Cierra las demás sesiones."""
     ctx.lock.admin_session(request)
+    limiter = ctx.login_limiter
+    wait = limiter.retry_after()
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"too many attempts; retry in {wait:.0f} s",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    if not ctx.lock.vault.verify(body.current_password):
+        limiter.failure()
+        raise HTTPException(status_code=401, detail="wrong password")
+    limiter.success()
     try:
         check_new_password(body.password, body.password_confirm)
     except PasswordError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    ctx.lock.vault.set_password(body.password)
+    ctx.lock.vault.set_password(body.password, custodian=body.custodian)
     ctx.lock.sessions.revoke_all()
     return _status(ctx, _open_session(ctx, response))
 

@@ -39,7 +39,7 @@ export const ENFORCEMENT_PATH = '/settings/enforcement';
 export const UI_SETTINGS_PATH = '/settings/ui';
 export const QUOTA_HEARTBEAT_PATH = '/quota/heartbeat';
 export const ALLOWED_PATHS =
-  /^\/(health|fichas(\/[A-Za-z0-9_-]{11})?|verdicts\/[A-Za-z0-9_-]{11}|labels(\/stats)?|policy|policy\/feedback\?items=false|settings\/(enforcement|ui)|quota\/heartbeat|quota\/today(\?[A-Za-z0-9_=&.-]*)?)$/;
+  /^\/(health|fichas(\/[A-Za-z0-9_-]{11})?|verdicts\/[A-Za-z0-9_-]{11}|labels(\/stats)?|policy|policy\/feedback\?items=false|settings\/(enforcement|ui)|quota\/heartbeat|stats\/blocked\/[A-Za-z0-9_-]{11}|feed\/verdicts|quota\/today(\?[A-Za-z0-9_=&.-]*)?)$/;
 
 /** The live verdict may wait for enrichment (≤ 8 s) and then for the judge (with retries). */
 export const VERDICT_TIMEOUT_MS = 120_000;

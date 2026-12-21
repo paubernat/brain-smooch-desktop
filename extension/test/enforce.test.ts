@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { ALLOWED_PATHS, isApiRequest, timeoutFor } from '../src/api-messages';
 import { quotaTodayPath } from '../src/api';
 import { allowsPlayback, countsQuota, gateReducer, INITIAL_GATE, type GateEvent, type GateState } from '../src/enforce/gate-state';
-import { blockReason, overlayModel, START_COMMAND } from '../src/enforce/overlay-model';
+import { acceptedModel, blockReason, boldParts, overlayModel, START_COMMAND } from '../src/enforce/overlay-model';
 import { HEARTBEAT_MS, QuotaClock, quotaView } from '../src/enforce/quota-clock';
 import { formatMinutes, formatPosition, quotaLine, usedFraction } from '../src/enforce/quota-view';
 import { DEFAULT_ENFORCEMENT, parseEnforcement } from '../src/enforce/settings';
 import { isShortsScroll, NavTracker, navStep } from '../src/enforce/shorts-scroll';
-import { custodianFormError } from '../src/options/views/custodian';
+import { custodianFormError } from '../src/options/app/custodian-check';
 import type { GateDecision, QuotaToday } from '../src/types';
 import { parseVideoUrl } from '../src/url';
 
@@ -131,7 +131,7 @@ describe('gate state machine', () => {
 
 describe('overlay', () => {
   it('shows "deciding" and nothing while playing', () => {
-    expect(overlayModel({ kind: 'deciding', videoId: 'v1' })).toMatchObject({ tone: 'deciding', title: 'Decidiendo…' });
+    expect(overlayModel({ kind: 'deciding', videoId: 'v1' })).toMatchObject({ tone: 'deciding', title: ['Un momento,', 'lo estamos revisando'], art: { kind: 'orb', timeoutS: 45 } });
     expect(overlayModel({ kind: 'playing', videoId: 'v1', limited: false, gate: gate('allow'), quota: null })).toBeNull();
     expect(overlayModel(INITIAL_GATE)).toBeNull();
   });
@@ -139,10 +139,30 @@ describe('overlay', () => {
   it('explains a block and offers to mark it as a mistake', () => {
     const blocked: GateState = { kind: 'blocked', videoId: 'v1', reason: 'verdict', detail: null, gate: gate('block', { confidence: 0.87 }), quota: null };
     const model = overlayModel(blocked);
-    expect(model?.lead).toContain('87 %');
+    expect(model?.art).toMatchObject({ kind: 'seal', small: '87 % seguro' });
     expect(model?.actions).toContain('dispute');
-    expect(blockReason(gate('block', { source: 'rule', rule: 'channel_list', confidence: 1 }))).toContain('lista NO');
+    expect(blockReason(gate('block', { source: 'rule', rule: 'channel_list', confidence: 1 }))).toContain('lista **NO**');
     expect(blockReason(gate('block', { source: 'rule', rule: 'block_live', confidence: 1 }))).toContain('directo');
+  });
+
+  it('says how much is saved and shows no dispute for rule blocks', () => {
+    const byModel = overlayModel({ kind: 'blocked', videoId: 'v1', reason: 'verdict', detail: null, gate: gate('block', { confidence: 0.9 }), quota: null }, { decisionTimeoutS: 45, durationS: 1867 });
+    expect(byModel).toMatchObject({ tone: 'no', note: 'Te ahorras 31:07', chips: [], art: { kind: 'seal', big: 'no', small: '90 % seguro' } });
+    const byRule = overlayModel({ kind: 'blocked', videoId: 'v1', reason: 'verdict', detail: null, gate: gate('block', { source: 'rule', rule: 'channel_list', confidence: 1 }), quota: null });
+    expect(byRule?.actions).not.toContain('dispute');
+  });
+
+  it('shows a short accepted card for LIBRE and LIMITADO', () => {
+    expect(acceptedModel({ kind: 'playing', videoId: 'v1', limited: false, gate: gate('allow', { confidence: 0.92 }), quota: null })).toMatchObject({ tone: 'libre', em: 0, art: { kind: 'seal', big: 'libre', small: '92 % seguro' } });
+    const limited = acceptedModel({ kind: 'playing', videoId: 'v1', limited: true, gate: gate('limit'), quota: quota({ remaining_s: 1092 }) });
+    expect(limited?.tone).toBe('limit');
+    expect(limited?.lead).toContain('**18:12**');
+    expect(acceptedModel({ kind: 'deciding', videoId: 'v1' })).toBeNull();
+  });
+
+  it('splits bold marks', () => {
+    expect(boldParts('a **b** c')).toEqual([['a ', false], ['b', true], [' c', false]]);
+    expect(boldParts('**x**')).toEqual([['x', true]]);
   });
 
   it('shows how to start the service when it is down', () => {

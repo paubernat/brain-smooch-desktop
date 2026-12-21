@@ -212,8 +212,8 @@ describe('statue light', () => {
   });
 
   it('routes the new steps', () => {
-    expect(parseRoute('#webs')).toBe('sites');
-    expect(parseRoute('#canales')).toBe('channels');
+    expect(parseRoute('#webs')).toBe('lists');
+    expect(parseRoute('#canales')).toBe('lists');
     expect(parseRoute('#configurar')).toBe('setup');
   });
 });
