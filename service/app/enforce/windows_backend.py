@@ -72,6 +72,8 @@ class WindowsBackend:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())  # a power cut must not leave an empty file
             os.replace(tmp, path)
         except BaseException:
             with contextlib.suppress(OSError):

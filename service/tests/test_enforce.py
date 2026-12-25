@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -37,8 +38,10 @@ from app.enforce.hosts import (
 )
 from app.enforce.layers import DesiredState, LayerRegistry
 from app.enforce.manager import EnforceManager
+from app.enforce.windows_backend import WindowsBackend
 
 FIREFOX = Path(r"C:\Program Files\Mozilla Firefox")
+
 HOSTS = Path(r"C:\Windows\System32\drivers\etc\hosts")
 EXT_DIR = Path(r"C:\ProgramData\BrainSmooch\extension")
 SITES = ("reddit.com", "twitch.tv")
@@ -91,12 +94,11 @@ def test_hosts_packs_names_within_the_windows_limit_and_loses_none() -> None:
     sites = tuple(f"site{i}.com" for i in range(10))
     text = render(ORIGINAL_HOSTS, sites)
     entries = parse_block(text) or []
-    assert len(entries) == 6  # 3 lines per address family
+    assert len(entries) == 3
     assert all(len(entry.split()) - 1 <= 9 for entry in entries)
     expected = {name for site in sites for name in (site, f"www.{site}")}
-    for sink in ("0.0.0.0", "::"):
-        names = [n for e in entries if e.split()[0] == sink for n in e.split()[1:]]
-        assert len(names) == len(expected) and set(names) == expected
+    names = [name for entry in entries for name in entry.split()[1:]]
+    assert len(names) == len(expected) and set(names) == expected
     unterminated = text.replace(END + "\r\n", "")
     assert strip_block(unterminated) == ORIGINAL_HOSTS
 
@@ -147,6 +149,18 @@ def test_hosts_layer_apply_check_remove(fake: FakeBackend) -> None:
     layer.remove()
     assert fake.file_text(HOSTS) == ORIGINAL_HOSTS
     assert END not in (fake.file_text(HOSTS) or "")
+
+
+def test_files_reach_the_disk_before_replacing_the_old_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "hosts"
+    target.write_bytes(b"old")
+    seen: list[bytes] = []
+    monkeypatch.setattr(os, "fsync", lambda fd: seen.append(target.read_bytes()))
+    WindowsBackend(allow_writes=True).write_bytes(target, b"new")
+    assert seen == [b"old"]  # synced while the old file was still in place
+    assert target.read_bytes() == b"new"
 
 
 # --- Firefox policies (E4) ----------------------------------------------------------------

@@ -2,7 +2,6 @@
 
     # BEGIN BrainSmooch (managed by the Brain Smooch service; do not edit)
     0.0.0.0 reddit.com www.reddit.com twitch.tv www.twitch.tv
-    :: reddit.com www.reddit.com twitch.tv www.twitch.tv
     # END BrainSmooch
 
 Idempotent: the block is rebuilt from scratch and everything outside it is preserved byte
@@ -10,9 +9,10 @@ for byte (line endings included). `hosts` has no wildcards, so each site gets th
 and `www.`; the browser policies (E4/E5) cover the other subdomains. With no blocked sites the
 block is removed.
 
-Several names share each line: with one name per line the web filter made 131k lines, and the
-Windows DNS client took ~19 minutes to load them after a reboot, with no name resolution
-meanwhile. Windows reportedly ignores names past the ninth on a line, so we stay below that.
+The block is kept small because the Windows DNS client resolves nothing while it loads
+`hosts` (at boot and after every change), and that took minutes with the web filter's 131k
+one-name lines. So several names share each line (Windows reportedly ignores names past the
+ninth), and there is no `::` copy: a name with only an IPv4 entry gets no IPv6 answer either.
 
 With the web filter on, the block also starts with `host_overrides` (address, host): the
 search domains pointed at their locked SafeSearch servers (see `app.safe_search`).
@@ -27,9 +27,10 @@ from app.enforce.layers import DesiredState, LayerCheck, LayerId
 BEGIN = "# BEGIN BrainSmooch"
 BEGIN_LINE = f"{BEGIN} (managed by the Brain Smooch service; do not edit)"
 END = "# END BrainSmooch"
-SINKS = ("0.0.0.0", "::")
+SINK = "0.0.0.0"
 SITES_PER_LINE = 4  # two names each (bare and www.): 8, under the limit of 9
-# Ours to strip: sinks, and SafeSearch overrides (any address, search domains only).
+# Ours to strip: sinks (`::` too, from older versions) and SafeSearch overrides (any address,
+# search domains only).
 _ENTRY = re.compile(
     r"^\s*(?:(?:0\.0\.0\.0|::)(?:\s+\S+)+"
     r"|[0-9A-Fa-f:.]+\s+(?:www\.)?(?:google\.[a-z.]+|duckduckgo\.com))\s*$"
@@ -41,10 +42,9 @@ def block_lines(
     sites: tuple[str, ...], overrides: tuple[tuple[str, str], ...] = ()
 ) -> list[str]:
     lines = [BEGIN_LINE, *(f"{address} {host}" for address, host in overrides)]
-    for sink in SINKS:
-        for i in range(0, len(sites), SITES_PER_LINE):
-            names = " ".join(f"{site} www.{site}" for site in sites[i : i + SITES_PER_LINE])
-            lines.append(f"{sink} {names}")
+    for i in range(0, len(sites), SITES_PER_LINE):
+        names = " ".join(f"{site} www.{site}" for site in sites[i : i + SITES_PER_LINE])
+        lines.append(f"{SINK} {names}")
     lines.append(END)
     return lines
 

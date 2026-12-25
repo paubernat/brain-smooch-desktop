@@ -61,7 +61,7 @@ class EnforceManager:
         self.settings = settings
         self.backend = backend
         self.events = EventLog(database)
-        self.safe_search = SafeSearch()
+        self.safe_search = SafeSearch(database=database)
         self.xpi = XpiStore(backend, settings.extension_dir)
         self._blocked_sites = blocked_sites
         self._database = database

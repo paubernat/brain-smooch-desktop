@@ -1,4 +1,6 @@
-from app import web_filter
+from pathlib import Path
+
+from app import db, web_filter
 from app.enforce.chromium_policies import (
     EDGE,
     SAFE_SEARCH_POLICY,
@@ -72,6 +74,27 @@ def test_duckduckgo_refreshes_hourly_keeps_last_answer_and_fails_closed() -> Non
     pairs = [p for p in never.host_overrides() if "duckduckgo" in p[1]]
     assert pairs == [("0.0.0.0", "duckduckgo.com"), ("::", "duckduckgo.com"),
                      ("0.0.0.0", "www.duckduckgo.com"), ("::", "www.duckduckgo.com")]
+
+
+def test_duckduckgo_answer_survives_a_restart_without_dns(tmp_path: Path) -> None:
+    database = db.Database(tmp_path / "bs.sqlite3")
+    database.init()
+    clock = Clock()
+    first = SafeSearch(lambda host: (("2.2.2.2",), ()), clock, database)
+    assert first.duckduckgo() == (("2.2.2.2",), ())
+
+    calls: list[str] = []
+
+    def rotated(host: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        calls.append(host)
+        return ("1.1.1.1", "2.2.2.2"), ()
+
+    restarted = SafeSearch(rotated, clock, database)
+    assert restarted.duckduckgo() == (("2.2.2.2",), ())
+    assert calls == []  # the saved answer comes first: DNS may not work at boot
+    clock.now = 300
+    assert restarted.duckduckgo() == (("2.2.2.2", "1.1.1.1"), ())  # still listed: kept first
+    assert len(calls) == 1
 
 
 def test_hosts_block_carries_overrides_and_strips_cleanly() -> None:
