@@ -1,16 +1,18 @@
 """E6: `hosts` entries for the policy's `blocked_sites`, inside a marked block:
 
     # BEGIN BrainSmooch (managed by the Brain Smooch service; do not edit)
-    0.0.0.0 reddit.com
-    0.0.0.0 www.reddit.com
-    :: reddit.com
-    :: www.reddit.com
+    0.0.0.0 reddit.com www.reddit.com twitch.tv www.twitch.tv
+    :: reddit.com www.reddit.com twitch.tv www.twitch.tv
     # END BrainSmooch
 
 Idempotent: the block is rebuilt from scratch and everything outside it is preserved byte
 for byte (line endings included). `hosts` has no wildcards, so each site gets the bare domain
 and `www.`; the browser policies (E4/E5) cover the other subdomains. With no blocked sites the
 block is removed.
+
+Several names share each line: with one name per line the web filter made 131k lines, and the
+Windows DNS client took ~19 minutes to load them after a reboot, with no name resolution
+meanwhile. Windows reportedly ignores names past the ninth on a line, so we stay below that.
 
 With the web filter on, the block also starts with `host_overrides` (address, host): the
 search domains pointed at their locked SafeSearch servers (see `app.safe_search`).
@@ -26,12 +28,13 @@ BEGIN = "# BEGIN BrainSmooch"
 BEGIN_LINE = f"{BEGIN} (managed by the Brain Smooch service; do not edit)"
 END = "# END BrainSmooch"
 SINKS = ("0.0.0.0", "::")
+SITES_PER_LINE = 4  # two names each (bare and www.): 8, under the limit of 9
 # Ours to strip: sinks, and SafeSearch overrides (any address, search domains only).
 _ENTRY = re.compile(
-    r"^\s*(?:(?:0\.0\.0\.0|::)\s+\S+"
+    r"^\s*(?:(?:0\.0\.0\.0|::)(?:\s+\S+)+"
     r"|[0-9A-Fa-f:.]+\s+(?:www\.)?(?:google\.[a-z.]+|duckduckgo\.com))\s*$"
 )
-_SINK = re.compile(r"^\s*(?:0\.0\.0\.0|::)\s+\S+\s*$")
+_SINK = re.compile(r"^\s*(?:0\.0\.0\.0|::)(?:\s+\S+)+\s*$")
 
 
 def block_lines(
@@ -39,8 +42,9 @@ def block_lines(
 ) -> list[str]:
     lines = [BEGIN_LINE, *(f"{address} {host}" for address, host in overrides)]
     for sink in SINKS:
-        for site in sites:
-            lines += [f"{sink} {site}", f"{sink} www.{site}"]
+        for i in range(0, len(sites), SITES_PER_LINE):
+            names = " ".join(f"{site} www.{site}" for site in sites[i : i + SITES_PER_LINE])
+            lines.append(f"{sink} {names}")
     lines.append(END)
     return lines
 
@@ -89,7 +93,7 @@ def parse_block(text: str) -> list[str] | None:
 def blocked_hosts(text: str) -> set[str]:
     """Host names sunk by our block."""
     entries = parse_block(text) or []
-    return {entry.split()[1] for entry in entries if _SINK.match(entry)}
+    return {name for entry in entries if _SINK.match(entry) for name in entry.split()[1:]}
 
 
 def render(

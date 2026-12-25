@@ -126,7 +126,7 @@ if ($hostsText.Contains($HostsBegin)) {
                 if ($end -ge 0) { $i = $end + 1 }
                 else {
                     $i++
-                    while ($i -lt $lines.Count -and $lines[$i].Trim() -match '^(0\.0\.0\.0|::)\s+\S+$') { $i++ }
+                    while ($i -lt $lines.Count -and $lines[$i].Trim() -match '^(0\.0\.0\.0|::)(\s+\S+)+$') { $i++ }
                 }
                 continue
             }
