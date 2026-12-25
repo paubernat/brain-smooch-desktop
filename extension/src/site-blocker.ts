@@ -3,14 +3,25 @@
 // extension's block page. The list comes from the service on startup and every
 // minute and is cached in storage.local, so blocking keeps working while the
 // service is down. The options page also writes the cache right after saving.
-// With the optional web filter on, hosts whose name says "adult site" are
-// blocked too (the browser policies can only list exact domains).
+// With the optional web filter on, the bundled list (web_filter_domains.txt,
+// copied from the service at build time) and hosts whose name says "adult site"
+// are blocked too. The service keeps `hosts` short when this list is present.
 import { fetchService } from './service-http';
 import { BLOCKED_SITES_KEY, blockedFor, cleanDomainList } from './sites';
 
 const REFRESH_ALARM = 'bsd-refresh-blocked-sites';
 const REFRESH_MINUTES = 1;
 const WEB_FILTER_KEY = 'webFilterEnabled';
+
+/** The bundled web filter list; loaded once per wake-up of the event page. */
+let listed: ReadonlySet<string> = new Set();
+const listedReady: Promise<void> = fetch(browser.runtime.getURL('web_filter_domains.txt'))
+  .then((res) => res.text())
+  .then((text) => {
+    listed = new Set(text.split(/\s+/).filter(Boolean));
+  })
+  .catch(() => undefined);
+let ready = false;
 
 /** Last known web filter state; cached so it survives a stopped service. */
 let webFilter = false;
@@ -49,13 +60,19 @@ export function blockPageUrl(domain: string, url: string): string {
 }
 
 function decide(url: string, list: readonly string[]): browser.webRequest.BlockingResponse {
-  const domain = blockedFor(url, list, webFilter);
+  const domain = blockedFor(url, list, webFilter, listed);
   return domain ? { redirectUrl: blockPageUrl(domain, url) } : {};
 }
 
 export function startSiteBlocker(): void {
   browser.webRequest.onBeforeRequest.addListener(
-    (details) => (domains ? decide(details.url, domains) : cachedDomains().then((list) => decide(details.url, list))),
+    (details) => {
+      if (ready && domains) return decide(details.url, domains);
+      return Promise.all([cachedDomains(), listedReady]).then(([list]) => {
+        ready = true;
+        return decide(details.url, list);
+      });
+    },
     { urls: ['<all_urls>'], types: ['main_frame'] },
     ['blocking'],
   );

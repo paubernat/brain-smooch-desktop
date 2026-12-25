@@ -7,7 +7,8 @@ expanded list. Sources: ShadowWhisperer/BlockLists (Adult), Block List Project
 Extended the same day from the Android list (adds HaGeZi NSFW): every entry in
 the Tranco top 1M plus celebrity, leak and "famosas" sites. User reports first.
 Manual sites come first so the browser policy caps cannot displace them.
-The hosts layer receives the entire desktop set.
+The extension blocks the entire desktop set (bundled at build time). The hosts layer gets
+it too only while the installed extension lacks it: Windows takes minutes to load that much.
 """
 
 from pathlib import Path
@@ -76,6 +77,8 @@ COMMUNITY_WORDS = (
 )
 
 DOMAINS = Path(__file__).with_name("web_filter_domains.txt").read_text(encoding="ascii").splitlines()
+# How many of them `hosts` keeps when the extension carries them all (ranked: first is worst).
+HOSTS_DOMAINS = 4000
 
 # Searches only go through Google and DuckDuckGo, whose SafeSearch is locked (see
 # `safe_search`). Everything else is blocked, plus the front ends that skip the lock.

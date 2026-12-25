@@ -1,8 +1,10 @@
 """Enforcement layers E1-E9 with the in-memory `FakeBackend` (nothing touches the system)."""
 
 import hashlib
+import io
 import json
 import os
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,7 @@ from app.enforce.events import EventLog
 from app.enforce.fake import FakeBackend
 from app.enforce.firefox_policies import (
     EXTENSION_ID,
+    XPI_DOMAINS,
     FirefoxPoliciesLayer,
     XpiStore,
     policies_document,
@@ -94,11 +97,12 @@ def test_hosts_packs_names_within_the_windows_limit_and_loses_none() -> None:
     sites = tuple(f"site{i}.com" for i in range(10))
     text = render(ORIGINAL_HOSTS, sites)
     entries = parse_block(text) or []
-    assert len(entries) == 3
+    assert len(entries) == 6  # 3 lines per address family
     assert all(len(entry.split()) - 1 <= 9 for entry in entries)
     expected = {name for site in sites for name in (site, f"www.{site}")}
-    names = [name for entry in entries for name in entry.split()[1:]]
-    assert len(names) == len(expected) and set(names) == expected
+    for sink in ("0.0.0.0", "::"):
+        names = [n for e in entries if e.split()[0] == sink for n in e.split()[1:]]
+        assert len(names) == len(expected) and set(names) == expected
     unterminated = text.replace(END + "\r\n", "")
     assert strip_block(unterminated) == ORIGINAL_HOSTS
 
@@ -149,6 +153,36 @@ def test_hosts_layer_apply_check_remove(fake: FakeBackend) -> None:
     layer.remove()
     assert fake.file_text(HOSTS) == ORIGINAL_HOSTS
     assert END not in (fake.file_text(HOSTS) or "")
+
+
+def test_hosts_is_short_only_when_the_signed_extension_has_the_full_list(
+    fake: FakeBackend,
+) -> None:
+    domains = ("a.com", "b.com")
+
+    def install(listed: str | None) -> XpiStore:
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as xpi:
+            xpi.writestr("manifest.json", "{}")
+            if listed is not None:
+                xpi.writestr(XPI_DOMAINS, listed)
+        store = XpiStore(fake, EXT_DIR)
+        fake.write_bytes(store.installed, packed.getvalue())
+        digest = hashlib.sha256(packed.getvalue()).hexdigest()
+        fake.write_bytes(store.hash_file, digest.encode())
+        return store
+
+    assert install("a.com\r\nb.com\r\n").carries(domains)
+    assert not install("a.com\n").carries(domains)  # older list
+    assert not install(None).carries(domains)  # extension without the list
+    store = install("a.com\nb.com\n")
+    fake.write_bytes(store.hash_file, b"0" * 64)
+    assert not store.carries(domains)  # altered file
+    assert not install_xpi(fake).carries(domains)  # not a zip
+
+    layer = HostsLayer(fake, HOSTS)
+    layer.apply(DesiredState(blocked_sites=domains, hosts_sites=("a.com",)))
+    assert blocked_hosts(fake.file_text(HOSTS) or "") == {"a.com", "www.a.com"}
 
 
 def test_files_reach_the_disk_before_replacing_the_old_one(

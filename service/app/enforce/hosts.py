@@ -2,6 +2,7 @@
 
     # BEGIN BrainSmooch (managed by the Brain Smooch service; do not edit)
     0.0.0.0 reddit.com www.reddit.com twitch.tv www.twitch.tv
+    :: reddit.com www.reddit.com twitch.tv www.twitch.tv
     # END BrainSmooch
 
 Idempotent: the block is rebuilt from scratch and everything outside it is preserved byte
@@ -11,8 +12,10 @@ block is removed.
 
 The block is kept small because the Windows DNS client resolves nothing while it loads
 `hosts` (at boot and after every change), and that took minutes with the web filter's 131k
-one-name lines. So several names share each line (Windows reportedly ignores names past the
-ninth), and there is no `::` copy: a name with only an IPv4 entry gets no IPv6 answer either.
+one-name lines. The time grows with the square of the number of names, so `hosts_sites` is a
+short list whenever the extension carries the full one (see `EnforceManager.desired`). Several
+names share each line (Windows reportedly ignores names past the ninth). The `::` copy is
+needed: without it Windows answers with the real IPv6 addresses.
 
 With the web filter on, the block also starts with `host_overrides` (address, host): the
 search domains pointed at their locked SafeSearch servers (see `app.safe_search`).
@@ -27,10 +30,9 @@ from app.enforce.layers import DesiredState, LayerCheck, LayerId
 BEGIN = "# BEGIN BrainSmooch"
 BEGIN_LINE = f"{BEGIN} (managed by the Brain Smooch service; do not edit)"
 END = "# END BrainSmooch"
-SINK = "0.0.0.0"
+SINKS = ("0.0.0.0", "::")
 SITES_PER_LINE = 4  # two names each (bare and www.): 8, under the limit of 9
-# Ours to strip: sinks (`::` too, from older versions) and SafeSearch overrides (any address,
-# search domains only).
+# Ours to strip: sinks, and SafeSearch overrides (any address, search domains only).
 _ENTRY = re.compile(
     r"^\s*(?:(?:0\.0\.0\.0|::)(?:\s+\S+)+"
     r"|[0-9A-Fa-f:.]+\s+(?:www\.)?(?:google\.[a-z.]+|duckduckgo\.com))\s*$"
@@ -42,9 +44,10 @@ def block_lines(
     sites: tuple[str, ...], overrides: tuple[tuple[str, str], ...] = ()
 ) -> list[str]:
     lines = [BEGIN_LINE, *(f"{address} {host}" for address, host in overrides)]
-    for i in range(0, len(sites), SITES_PER_LINE):
-        names = " ".join(f"{site} www.{site}" for site in sites[i : i + SITES_PER_LINE])
-        lines.append(f"{SINK} {names}")
+    for sink in SINKS:
+        for i in range(0, len(sites), SITES_PER_LINE):
+            names = " ".join(f"{site} www.{site}" for site in sites[i : i + SITES_PER_LINE])
+            lines.append(f"{sink} {names}")
     lines.append(END)
     return lines
 
@@ -130,16 +133,17 @@ class HostsLayer:
 
     def check(self, desired: DesiredState) -> LayerCheck:
         text = _decode(self._backend.read_bytes(self.path))
-        if render(text, desired.blocked_sites, desired.host_overrides) == text:
-            return LayerCheck.ok(f"{len(desired.blocked_sites)} site(s)")
-        if parse_block(text) is None and (desired.blocked_sites or desired.host_overrides):
+        sites = desired.sites_for_hosts()
+        if render(text, sites, desired.host_overrides) == text:
+            return LayerCheck.ok(f"{len(sites)} site(s)")
+        if parse_block(text) is None and (sites or desired.host_overrides):
             return LayerCheck("absent", "no BrainSmooch block in hosts")
         return LayerCheck("drift", "hosts block differs")
 
     def apply(self, desired: DesiredState) -> None:
         data = self._backend.read_bytes(self.path)
         text = _decode(data)
-        updated = render(text, desired.blocked_sites, desired.host_overrides)
+        updated = render(text, desired.sites_for_hosts(), desired.host_overrides)
         if updated != text:
             self._backend.write_bytes(self.path, _encode(updated))
             self._backend.flush_dns()

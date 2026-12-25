@@ -14,7 +14,9 @@ from the pristine copy if it changed.
 """
 
 import hashlib
+import io
 import json
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +25,7 @@ from app.enforce.layers import DesiredState, LayerCheck, LayerId, digest
 
 EXTENSION_ID = "brain-smooch-desktop@local"
 XPI_NAME = "brain-smooch.xpi"
+XPI_DOMAINS = "web_filter_domains.txt"  # web filter list inside the XPI (extension/build.mjs)
 BACKUP_SUFFIX = ".brainsmooch-backup"
 YOUTUBE_PATTERNS = (
     "*://*.youtube.com/*",
@@ -121,6 +124,18 @@ class XpiStore:
     def intact(self) -> bool:
         data = self._backend.read_bytes(self.installed)
         return data is not None and hashlib.sha256(data).hexdigest() == self.expected_hash()
+
+    def carries(self, domains: tuple[str, ...]) -> bool:
+        """The installed XPI is intact and blocks exactly this web filter list by itself."""
+        data = self._backend.read_bytes(self.installed)
+        if data is None or hashlib.sha256(data).hexdigest() != self.expected_hash():
+            return False
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as xpi:
+                listed = xpi.read(XPI_DOMAINS).decode("ascii").split()
+        except (KeyError, UnicodeDecodeError, zipfile.BadZipFile):
+            return False
+        return tuple(listed) == domains
 
     def restore(self) -> bool:
         data = self._backend.read_bytes(self.pristine)
