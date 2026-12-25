@@ -100,15 +100,31 @@ export function adultHost(rawHost: string): boolean {
   return ADULT_WORDS.some((word) => name.includes(word));
 }
 
-/** The blocked domain (or, with the web filter, the adult host) that covers `url`. */
-export function blockedFor(url: string, list: readonly string[], filter: boolean): string | null {
+/** The entry of the bundled web filter list that is `rawHost` or one of its parents. */
+export function listedHost(rawHost: string, listed: ReadonlySet<string>): string | null {
+  let host = rawHost.toLowerCase().replace(/\.+$/, '');
+  while (host.includes('.')) {
+    if (listed.has(host)) return host;
+    host = host.slice(host.indexOf('.') + 1);
+  }
+  return null;
+}
+
+/** The blocked domain (or, with the web filter, the listed or adult host) that covers `url`. */
+export function blockedFor(
+  url: string,
+  list: readonly string[],
+  filter: boolean,
+  listed: ReadonlySet<string> = new Set(),
+): string | null {
   const domain = blockedDomainFor(url, list);
   if (domain || !filter) return domain;
   try {
     const { protocol, hostname } = new URL(url);
-    if ((protocol === 'http:' || protocol === 'https:') && adultHost(hostname)) {
-      return hostname.replace(/^www\./, '');
-    }
+    if (protocol !== 'http:' && protocol !== 'https:') return null;
+    const match = listedHost(hostname, listed);
+    if (match) return match;
+    if (adultHost(hostname)) return hostname.replace(/^www\./, '');
   } catch {
     // Not a URL: nothing to block.
   }

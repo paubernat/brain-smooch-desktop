@@ -61,7 +61,7 @@ class EnforceManager:
         self.settings = settings
         self.backend = backend
         self.events = EventLog(database)
-        self.safe_search = SafeSearch()
+        self.safe_search = SafeSearch(database=database)
         self.xpi = XpiStore(backend, settings.extension_dir)
         self._blocked_sites = blocked_sites
         self._database = database
@@ -101,6 +101,10 @@ class EnforceManager:
         setting = load_model(self._database, web_filter.WEB_FILTER_KEY, web_filter.WebFilter)
         if not setting.enabled:
             return DesiredState(blocked_sites=manual, xpi_url=self.xpi.url())
+        hosts_sites = None
+        if self.xpi.carries(tuple(web_filter.DOMAINS)):
+            short = web_filter.DOMAINS[: web_filter.HOSTS_DOMAINS]
+            hosts_sites = tuple(dict.fromkeys((*manual, *web_filter.SEARCH_ENGINES, *short)))
         return DesiredState(
             blocked_sites=tuple(
                 dict.fromkeys((*manual, *web_filter.SEARCH_ENGINES, *web_filter.DOMAINS))
@@ -111,6 +115,7 @@ class EnforceManager:
             community_words=web_filter.COMMUNITY_WORDS,
             host_overrides=self.safe_search.host_overrides(),
             safe_search=True,
+            hosts_sites=hosts_sites,
         )
 
     def status(self) -> SystemStatus:

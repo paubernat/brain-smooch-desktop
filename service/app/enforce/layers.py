@@ -46,6 +46,10 @@ class DesiredState:
     # browser policy (ForceGoogleSafeSearch).
     host_overrides: tuple[tuple[str, str], ...] = ()
     safe_search: bool = False
+    hosts_sites: tuple[str, ...] | None = None  # shorter list for `hosts`; None: blocked_sites
+
+    def sites_for_hosts(self) -> tuple[str, ...]:
+        return self.blocked_sites if self.hosts_sites is None else self.hosts_sites
 
 
 @dataclass(frozen=True)

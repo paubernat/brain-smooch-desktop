@@ -1,7 +1,10 @@
 """Enforcement layers E1-E9 with the in-memory `FakeBackend` (nothing touches the system)."""
 
 import hashlib
+import io
 import json
+import os
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -21,6 +24,7 @@ from app.enforce.events import EventLog
 from app.enforce.fake import FakeBackend
 from app.enforce.firefox_policies import (
     EXTENSION_ID,
+    XPI_DOMAINS,
     FirefoxPoliciesLayer,
     XpiStore,
     policies_document,
@@ -37,8 +41,10 @@ from app.enforce.hosts import (
 )
 from app.enforce.layers import DesiredState, LayerRegistry
 from app.enforce.manager import EnforceManager
+from app.enforce.windows_backend import WindowsBackend
 
 FIREFOX = Path(r"C:\Program Files\Mozilla Firefox")
+
 HOSTS = Path(r"C:\Windows\System32\drivers\etc\hosts")
 EXT_DIR = Path(r"C:\ProgramData\BrainSmooch\extension")
 SITES = ("reddit.com", "twitch.tv")
@@ -72,7 +78,7 @@ def desired(store: XpiStore | None = None, sites: tuple[str, ...] = SITES) -> De
 def test_hosts_render_appends_block_and_keeps_crlf() -> None:
     text = render(ORIGINAL_HOSTS, SITES)
     assert text.startswith(ORIGINAL_HOSTS)
-    assert "\r\n0.0.0.0 reddit.com\r\n" in text
+    assert "\r\n0.0.0.0 reddit.com www.reddit.com twitch.tv www.twitch.tv\r\n" in text
     assert "\n" not in text.replace("\r\n", "")
     assert blocked_hosts(text) == {"reddit.com", "www.reddit.com", "twitch.tv", "www.twitch.tv"}
     assert parse_block(text) is not None
@@ -85,6 +91,31 @@ def test_hosts_render_is_idempotent_and_replaces_old_block() -> None:
     assert blocked_hosts(fewer) == {"twitch.tv", "www.twitch.tv"}
     assert fewer.count(BEGIN) == 1
     assert strip_block(fewer) == ORIGINAL_HOSTS
+
+
+def test_hosts_packs_names_within_the_windows_limit_and_loses_none() -> None:
+    sites = tuple(f"site{i}.com" for i in range(10))
+    text = render(ORIGINAL_HOSTS, sites)
+    entries = parse_block(text) or []
+    assert len(entries) == 6  # 3 lines per address family
+    assert all(len(entry.split()) - 1 <= 9 for entry in entries)
+    expected = {name for site in sites for name in (site, f"www.{site}")}
+    for sink in ("0.0.0.0", "::"):
+        names = [n for e in entries if e.split()[0] == sink for n in e.split()[1:]]
+        assert len(names) == len(expected) and set(names) == expected
+    unterminated = text.replace(END + "\r\n", "")
+    assert strip_block(unterminated) == ORIGINAL_HOSTS
+
+
+def test_hosts_upgrades_a_block_with_one_name_per_line() -> None:
+    old = "".join(
+        f"{sink} {prefix}{site}\r\n"
+        for sink in ("0.0.0.0", "::")
+        for site in SITES
+        for prefix in ("", "www.")
+    )
+    before = f"{ORIGINAL_HOSTS}{BEGIN}\r\n{old}{END}\r\n"
+    assert render(before, SITES) == render(ORIGINAL_HOSTS, SITES)
 
 
 def test_hosts_no_trailing_newline_and_lf() -> None:
@@ -117,11 +148,53 @@ def test_hosts_layer_apply_check_remove(fake: FakeBackend) -> None:
     writes = fake.writes
     layer.apply(state)
     assert fake.writes == writes  # idempotent: nothing to write
-    fake.put_file(HOSTS, (fake.file_text(HOSTS) or "").replace("0.0.0.0 reddit.com\r\n", ""))
+    fake.put_file(HOSTS, (fake.file_text(HOSTS) or "").replace("0.0.0.0 reddit.com ", "0.0.0.0 "))
     assert layer.check(state).state == "drift"
     layer.remove()
     assert fake.file_text(HOSTS) == ORIGINAL_HOSTS
     assert END not in (fake.file_text(HOSTS) or "")
+
+
+def test_hosts_is_short_only_when_the_signed_extension_has_the_full_list(
+    fake: FakeBackend,
+) -> None:
+    domains = ("a.com", "b.com")
+
+    def install(listed: str | None) -> XpiStore:
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as xpi:
+            xpi.writestr("manifest.json", "{}")
+            if listed is not None:
+                xpi.writestr(XPI_DOMAINS, listed)
+        store = XpiStore(fake, EXT_DIR)
+        fake.write_bytes(store.installed, packed.getvalue())
+        digest = hashlib.sha256(packed.getvalue()).hexdigest()
+        fake.write_bytes(store.hash_file, digest.encode())
+        return store
+
+    assert install("a.com\r\nb.com\r\n").carries(domains)
+    assert not install("a.com\n").carries(domains)  # older list
+    assert not install(None).carries(domains)  # extension without the list
+    store = install("a.com\nb.com\n")
+    fake.write_bytes(store.hash_file, b"0" * 64)
+    assert not store.carries(domains)  # altered file
+    assert not install_xpi(fake).carries(domains)  # not a zip
+
+    layer = HostsLayer(fake, HOSTS)
+    layer.apply(DesiredState(blocked_sites=domains, hosts_sites=("a.com",)))
+    assert blocked_hosts(fake.file_text(HOSTS) or "") == {"a.com", "www.a.com"}
+
+
+def test_files_reach_the_disk_before_replacing_the_old_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "hosts"
+    target.write_bytes(b"old")
+    seen: list[bytes] = []
+    monkeypatch.setattr(os, "fsync", lambda fd: seen.append(target.read_bytes()))
+    WindowsBackend(allow_writes=True).write_bytes(target, b"new")
+    assert seen == [b"old"]  # synced while the old file was still in place
+    assert target.read_bytes() == b"new"
 
 
 # --- Firefox policies (E4) ----------------------------------------------------------------

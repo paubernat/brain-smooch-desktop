@@ -51,6 +51,8 @@ for (const dir of [dist, web]) {
   mkdirSync(dir, { recursive: true });
 }
 cpSync(join(root, 'manifest.json'), join(dist, 'manifest.json'));
+// Web filter list for site-blocker.ts. The service compares it with its own copy.
+cpSync(join(root, '..', 'service', 'app', 'web_filter_domains.txt'), join(dist, 'web_filter_domains.txt'));
 for (const dir of [dist, web]) {
   cpSync(join(root, 'icons'), join(dir, 'icons'), { recursive: true });
   cpSync(join(root, 'options', 'options.css'), join(dir, 'options.css'));

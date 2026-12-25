@@ -18,6 +18,14 @@ describe('web filter host rule', () => {
     ]) expect(adultHost(host), host).toBe(false);
   });
 
+  it('blocks the bundled list and its subdomains, only with the filter on', () => {
+    const listed = new Set(['plain-name.com']);
+    expect(blockedFor('https://plain-name.com/', [], true, listed)).toBe('plain-name.com');
+    expect(blockedFor('https://a.b.plain-name.com/x', [], true, listed)).toBe('plain-name.com');
+    expect(blockedFor('https://not-plain-name.com/', [], true, listed)).toBeNull();
+    expect(blockedFor('https://plain-name.com/', [], false, listed)).toBeNull();
+  });
+
   it('only applies the rule while the web filter is on', () => {
     expect(blockedFor('https://www.celebnic.com/x', [], true)).toBe('celebnic.com');
     expect(blockedFor('https://www.celebnic.com/x', [], false)).toBeNull();

@@ -40,6 +40,7 @@ def _snapshot(desired: DesiredState) -> dict[str, Any]:
         "blocked_sites": list(desired.blocked_sites),
         "xpi_url": desired.xpi_url,
         "subreddits": list(desired.subreddits),
+        "hosts_count": len(desired.sites_for_hosts()),
     }
 
 
